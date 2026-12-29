@@ -17,7 +17,7 @@ public final class TestDrops {
 			"Undead Catalyst",
 			"Revenant Catalyst",
 			"Hunk of Ice",
-			"Control Core",
+			"Foul Flesh",
 			"Chyme",
 			"Enchanted Book (Flash I)");
 
@@ -33,8 +33,9 @@ public final class TestDrops {
 
 	private static final List<String> LEGENDARY = List.of(
 			"Warden Heart",
-			"Kuudra Core",
-			"Ender Dragon Egg");
+			"Infernal Kuudra Core",
+			"Giant's Sword",
+			"Shadow Fury");
 
 	private static final List<String> CRAZY_RARE = List.of(
 			"Overflux Capacitor",
@@ -43,7 +44,7 @@ public final class TestDrops {
 
 	private static final List<String> INSANE = List.of(
 			"Judgement Core",
-			"Ender Artifact Upgrader");
+			"Exceedingly Rare Ender Artifact Upgrade");
 
 	private static final List<String> RNGESUS = List.of(
 			"Necron's Handle",
