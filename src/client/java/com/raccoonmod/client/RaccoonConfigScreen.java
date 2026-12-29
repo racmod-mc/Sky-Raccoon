@@ -55,7 +55,7 @@ public final class RaccoonConfigScreen extends Screen {
 	private boolean dirty;
 
 	public RaccoonConfigScreen(RaccoonModClient mod) {
-		super(Component.literal("Raccoon Rare Drops"));
+		super(Component.literal("RaccoonMod"));
 		this.mod = mod;
 		this.status = summary();
 	}
@@ -251,7 +251,7 @@ public final class RaccoonConfigScreen extends Screen {
 		g.fill(left, top, right, top + 2, COLOR_GOLD);
 
 		// --- category sidebar: Miscellaneous > Drop Animations (selected) ---
-		g.text(this.font, "Raccoon Rare Drops", left + 10, top + 11, COLOR_GOLD);
+		g.text(this.font, "RaccoonMod", left + 10, top + 11, COLOR_GOLD);
 		g.fill(left + 10, top + 25, left + SIDEBAR_WIDTH - 10, top + 26, 0xFF3A3A3A);
 		g.text(this.font, "- Miscellaneous", left + 10, top + 36, 0xFFE0E0E0);
 		int selectedTop = top + 54;

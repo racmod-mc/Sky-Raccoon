@@ -1,4 +1,4 @@
-# Raccoon Rare Drops
+# RaccoonMod
 
 A **Fabric** client mod for **Minecraft 26.3** (Java 25) made for **Hypixel SkyBlock**.
 Every rare drop detected in chat makes a little 3D raccoon pop out of a trash can, launch the item

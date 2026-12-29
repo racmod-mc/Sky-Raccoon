@@ -20,7 +20,7 @@ import java.io.IOException;
 import java.nio.file.Path;
 
 /**
- * Client entrypoint of Raccoon Rare Drops: loads the config, watches the chat for Hypixel SkyBlock
+ * Client entrypoint of RaccoonMod: loads the config, watches the chat for Hypixel SkyBlock
  * rare drop messages, drives the animation manager and hooks the HUD renderer.
  */
 public final class RaccoonModClient implements ClientModInitializer {

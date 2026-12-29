@@ -14,7 +14,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 /**
- * The JSON configuration of Raccoon Rare Drops ({@code config/raccoonmod.json}).
+ * The JSON configuration of RaccoonMod ({@code config/raccoonmod.json}).
  *
  * <p>Pure data + Gson, no Minecraft classes, so loading, saving and filtering can be unit tested.</p>
  */
