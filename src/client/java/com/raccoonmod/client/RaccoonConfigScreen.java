@@ -179,7 +179,7 @@ public final class RaccoonConfigScreen extends Screen {
 	private final String modTitle = "RaccoonMod";
 
 	/** The right panel shows exactly one page, or the placeholder when none is selected. */
-	enum Page { ABOUT, NONE, MISC, DROP_ANIMATIONS, GEMSTONE_COMBO, TEST }
+	enum Page { ABOUT, NONE, MISC, DROP_ANIMATIONS, GEMSTONE_COMBO, MINING, TEST }
 
 	private enum Focus { NONE, SEARCH, MIN_VALUE, SOUND_SEARCH, COLOR_HEX }
 
@@ -191,7 +191,11 @@ public final class RaccoonConfigScreen extends Screen {
 	private static final int KIND_TEST = 3;
 	private static final int KIND_FUN = 4;
 	private static final int KIND_GEMSTONE = 5;
+	private static final int KIND_MINING = 6;
 	private static final int TEST_BUTTON_WIDTH = 100;
+	private static final int ABOUT_BUTTON_WIDTH = 130;
+	private static final int ABOUT_BUTTON_HEIGHT = 18;
+	private static final int ABOUT_BUTTON_GAP = 8;
 
 	private static final class Opt {
 		final OptKind kind;
@@ -392,6 +396,11 @@ public final class RaccoonConfigScreen extends Screen {
 		);
 	}
 
+	private Opt divanParticlesOption() {
+		return new Opt(OptKind.BOOL, "divanparticles", "Divan Particles",
+				"Hide the white, yellow and orange coating dust particles around a full Armor of Divan.", CARD_HEIGHT, 0);
+	}
+
 	private List<Opt> actionOptions() {
 		return List.of(
 				new Opt(OptKind.BUTTONS, "actions", "Actions",
@@ -418,6 +427,7 @@ public final class RaccoonConfigScreen extends Screen {
 		all.addAll(testOptions());
 		all.addAll(levelUpOptions());
 		all.addAll(gemstoneComboOptions());
+		all.add(divanParticlesOption());
 		all.add(new Opt(OptKind.ACCORDION, "levelUp", "Level Up",
 				"SkyBlock level up animation and sound.", ACCORDION_HEIGHT, 0));
 		all.add(new Opt(OptKind.ACCORDION, "gemstoneCombo", "Gemstone Combo",
@@ -445,6 +455,10 @@ public final class RaccoonConfigScreen extends Screen {
 					defs.add(opt);
 				}
 			}
+			return defs;
+		}
+		if (this.page == Page.MINING) {
+			defs.add(divanParticlesOption());
 			return defs;
 		}
 		if (this.page == Page.GEMSTONE_COMBO) {
@@ -542,6 +556,7 @@ public final class RaccoonConfigScreen extends Screen {
 			case "levelup" -> config.levelUpAnimation;
 			case "gemcombo" -> config.gemstoneCombo;
 			case "gemsplash" -> config.gemstoneSplash;
+			case "divanparticles" -> config.hideDivanCoatingParticles;
 			default -> false;
 		};
 	}
@@ -557,6 +572,7 @@ public final class RaccoonConfigScreen extends Screen {
 			case "levelup" -> config.levelUpAnimation = !config.levelUpAnimation;
 			case "gemcombo" -> config.gemstoneCombo = !config.gemstoneCombo;
 			case "gemsplash" -> config.gemstoneSplash = !config.gemstoneSplash;
+			case "divanparticles" -> config.hideDivanCoatingParticles = !config.hideDivanCoatingParticles;
 			default -> {
 				return;
 			}
@@ -576,6 +592,8 @@ public final class RaccoonConfigScreen extends Screen {
 					false, false, y));
 			y += CATEGORY_ROW_HEIGHT;
 		}
+		rows.add(new CatRow(KIND_MINING, "Mining", 1, this.page == Page.MINING, false, false, y));
+		y += CATEGORY_ROW_HEIGHT;
 		rows.add(new CatRow(KIND_MISC, "Miscellaneous", 1, this.page == Page.MISC, true, this.miscExpanded, y));
 		y += CATEGORY_ROW_HEIGHT;
 		if (this.miscExpanded) {
@@ -594,6 +612,7 @@ public final class RaccoonConfigScreen extends Screen {
 		return switch (this.page) {
 			case ABOUT -> "Information about RaccoonMod.";
 			case MISC -> "Other RaccoonMod settings.";
+			case MINING -> "Mining settings.";
 			case DROP_ANIMATIONS -> "Choose which drops trigger the animation.";
 			case GEMSTONE_COMBO -> {
 				String area = this.mod.gemstoneManager() == null ? "" : this.mod.gemstoneManager().area();
@@ -648,6 +667,9 @@ public final class RaccoonConfigScreen extends Screen {
 		} else if (kind == KIND_GEMSTONE) {
 			this.page = Page.GEMSTONE_COMBO;
 			this.funExpanded = true;
+			this.optionsScroll = 0;
+		} else if (kind == KIND_MINING) {
+			this.page = Page.MINING;
 			this.optionsScroll = 0;
 		} else if (kind == KIND_TEST) {
 			this.page = Page.TEST;
@@ -984,6 +1006,31 @@ public final class RaccoonConfigScreen extends Screen {
 		return new Rect(placed.x + 5, placed.y + 23, TEST_BUTTON_WIDTH, 16);
 	}
 
+	/** About page button 0 is "turn all features on", button 1 is "turn all features off". */
+	private Rect aboutButtonRect(int index) {
+		int panelWidth = this.optsInnerRight - this.optsInnerLeft;
+		int bw = Math.min(ABOUT_BUTTON_WIDTH, Math.max(30, (panelWidth - 24 - ABOUT_BUTTON_GAP) / 2));
+		int total = bw * 2 + ABOUT_BUTTON_GAP;
+		int x = (this.optsInnerLeft + this.optsInnerRight - total) / 2 + index * (bw + ABOUT_BUTTON_GAP);
+		int y = (this.innerTop + this.innerBottom) / 2 + 24;
+		return new Rect(x, y, bw, ABOUT_BUTTON_HEIGHT);
+	}
+
+	/** Sets every feature switch to on or off, then saves the config. */
+	private void setAllFeatures(boolean on) {
+		RaccoonConfig config = this.mod.config();
+		config.enabled = on;
+		config.includePets = on;
+		config.includeDyes = on;
+		config.includeCrops = on;
+		config.levelUpAnimation = on;
+		config.gemstoneCombo = on;
+		config.gemstoneSplash = on;
+		config.hideDivanCoatingParticles = on;
+		saveNow();
+		setStatus(on ? "All features turned on." : "All features turned off.", on ? COLOR_GREEN : COLOR_YELLOW);
+	}
+
 	private Rect soundPopupRect() {
 		PlacedOpt placed = placedOption("levelupsound");
 		if (placed == null) {
@@ -1114,6 +1161,19 @@ public final class RaccoonConfigScreen extends Screen {
 					&& my >= row.centerY - 7 && my < row.centerY + 8) {
 				boolean arrowClick = row.hasChildren && mx >= this.windowX + 16 && mx < this.windowX + 40;
 				onCategoryClick(row.kind, arrowClick);
+				return true;
+			}
+		}
+		// About page: turn every feature on or off.
+		if (this.page == Page.ABOUT && !isSearching()) {
+			if (aboutButtonRect(0).contains(mx, my)) {
+				setFocus(Focus.NONE);
+				setAllFeatures(true);
+				return true;
+			}
+			if (aboutButtonRect(1).contains(mx, my)) {
+				setFocus(Focus.NONE);
+				setAllFeatures(false);
 				return true;
 			}
 		}
@@ -1458,9 +1518,9 @@ public final class RaccoonConfigScreen extends Screen {
 				drawPlacedOptions(g, mouseX, mouseY);
 			}
 		} else if (this.page == Page.ABOUT) {
-			drawAboutPage(g);
+			drawAboutPage(g, mouseX, mouseY);
 		} else if (this.page == Page.DROP_ANIMATIONS || this.page == Page.MISC || this.page == Page.GEMSTONE_COMBO
-				|| this.page == Page.TEST) {
+				|| this.page == Page.MINING || this.page == Page.TEST) {
 			drawPlacedOptions(g, mouseX, mouseY);
 		} else {
 			drawPlaceholder(g, "Choose a subcategory", "Select a subcategory on the left to view its settings.");
@@ -2123,7 +2183,7 @@ public final class RaccoonConfigScreen extends Screen {
 		return lines;
 	}
 
-	private void drawAboutPage(GuiGraphicsExtractor g) {
+	private void drawAboutPage(GuiGraphicsExtractor g, int mouseX, int mouseY) {
 		int center = (this.optsInnerLeft + this.optsInnerRight) / 2;
 		int centerY = (this.innerTop + this.innerBottom) / 2;
 		float nameScale = Math.min(2.2F, Math.max(1.0F,
@@ -2137,6 +2197,10 @@ public final class RaccoonConfigScreen extends Screen {
 		int maxWidth = Math.max(20, this.optsInnerRight - this.optsInnerLeft - 20);
 		drawCenteredScaledMaxWidth(g, "Version " + this.modVersion, center, centerY + 6,
 				COLOR_PALE_PINK, maxWidth, false);
+		Rect on = aboutButtonRect(0);
+		drawButton(g, on.x, on.y, on.w, on.h, "Turn All Features On", on.contains(mouseX, mouseY), false);
+		Rect off = aboutButtonRect(1);
+		drawButton(g, off.x, off.y, off.w, off.h, "Turn All Features Off", off.contains(mouseX, mouseY), false);
 	}
 
 	private void drawPlaceholder(GuiGraphicsExtractor g, String title, String subtitle) {

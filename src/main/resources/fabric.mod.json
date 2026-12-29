@@ -10,6 +10,12 @@
 	"license": "MIT",
 	"icon": "assets/raccoonmod/icon.png",
 	"environment": "client",
+	"mixins": [
+		{
+			"config": "raccoonmod.client.mixins.json",
+			"environment": "client"
+		}
+	],
 	"entrypoints": {
 		"client": [
 			"com.raccoonmod.client.RaccoonModClient"

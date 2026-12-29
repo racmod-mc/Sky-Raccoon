@@ -105,6 +105,9 @@ public final class RaccoonConfig {
 	/** When true the Gemstone Combo HUD cycles through a rainbow instead of using {@link #gemstoneComboHudColor}. */
 	public boolean gemstoneComboHudChroma = false;
 
+	/** Hide the white, yellow and orange dust around a full Armor of Divan with Divan's Powder Coating. */
+	public boolean hideDivanCoatingParticles = false;
+
 	/** A fresh default configuration. */
 	public RaccoonConfig() {
 	}
