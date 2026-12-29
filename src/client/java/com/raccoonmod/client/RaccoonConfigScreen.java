@@ -29,7 +29,9 @@ import java.util.function.Consumer;
  * page. {@code Esc} (or the Done button) closes the whole screen.</p>
  *
  * <p>The whole interface takes about 70% of the window and is centered, instead of filling the
- * screen. The title and the Categories heading are fuchsia, the About entry is pale pink.</p>
+ * screen: the dark backdrop only covers that centered area, so the live game stays visible on
+ * all four sides. The title and the Categories heading are fuchsia, the About entry is pale
+ * pink.</p>
  *
  * <p>The layout adapts to the GUI size: on tall windows the eight settings are a single column
  * (label on the left, widget on the right); on short windows (for example 427x240 at GUI scale 2)
@@ -383,9 +385,12 @@ public final class RaccoonConfigScreen extends Screen {
 
 	@Override
 	public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
-		// Solid dark background, like the classic Skyblocker / MoulConfig settings screen.
-		g.fill(0, 0, this.width, this.height, COLOR_SCREEN_BG);
-		g.centeredText(this.font, this.title, this.width / 2, Math.max(2, this.panelTop - 12), COLOR_FUCHSIA);
+		// Dark backdrop only behind the 70% centered area, so the game stays visible on the sides.
+		g.fill(this.leftX - 2, this.panelTop - 2, this.rightX + this.rightWidth + 2,
+				this.panelBottom + 2, COLOR_SCREEN_BG);
+		String titleText = this.title.getString();
+		g.text(this.font, titleText, (this.width - this.font.width(titleText)) / 2,
+				Math.max(2, this.panelTop - 12), COLOR_FUCHSIA, true);
 
 		// --- left panel: Categories with expandable submenu ---
 		drawPanel(g, this.leftX, this.panelTop, this.leftWidth, this.panelBottom - this.panelTop);
