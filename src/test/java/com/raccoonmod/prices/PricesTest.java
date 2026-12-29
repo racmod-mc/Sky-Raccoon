@@ -49,6 +49,7 @@ class PricesTest {
 		auction.put("Broken Entry", -5L);
 		auction.put("[Lvl 1] Ender Dragon", 82_000_000L);
 		auction.put("[Lvl 100] Ender Dragon", 118_000_000L);
+		auction.put("[Lvl 200] Golden Dragon", 500_000_000L); // no level 1 listing in this sample
 		return PriceBook.of(bazaar, auction, 1_800_000_000_000L);
 	}
 
@@ -138,6 +139,11 @@ class PricesTest {
 		ItemPrice withoutSuffix = book.find(items, "Ender Dragon").orElseThrow();
 		assertEquals(82_000_000L, withoutSuffix.amount());
 		assertEquals(PriceSource.AUCTION_LOWEST_BIN, withoutSuffix.source());
+
+		// A pet with no level 1 listing still gets valued from its cheapest level listing.
+		ItemPrice anyLevel = book.find(items, "Golden Dragon Pet").orElseThrow();
+		assertEquals(500_000_000L, anyLevel.amount());
+		assertEquals(PriceSource.AUCTION_LOWEST_BIN, anyLevel.source());
 	}
 
 	@Test

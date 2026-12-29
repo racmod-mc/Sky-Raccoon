@@ -120,11 +120,15 @@ The mod no longer uses a manual name → icon table: it relies on the official S
      soon as the drop is detected so it is ready when the item flies up;
   3. the **vanilla item matching the SkyBlock item's material** — for example Overflux Capacitor →
      quartz, Scythe Blade → diamond, Digested Mosquito → rotten flesh, foul flesh → charcoal;
-  4. as a fallback, for anything the API does not list (dyes, pets, enchanted books, runes, unknown
-     items), the old keyword table with the enchantment glint.
+  4. **pets and dyes** are rendered as their real **player-head item** (custom `PLAYER_HEAD` with the
+     skin texture), using the bundled head tables `assets/raccoonmod/skyblock_pets.tsv` (77 pets) and
+     `assets/raccoonmod/skyblock_dyes.tsv` (69 dyes), generated from the NotEnoughUpdates item
+     repository with `tools/update_skyblock_pets.py` and `tools/update_skyblock_dyes.py`;
+  5. as a fallback, for anything else the API does not list (enchanted books, runes, unknown items),
+     the old keyword table with the enchantment glint.
 
-Icons from the SkyBlock list keep their real look (no added glint); only fallback icons receive the
-glint to make them read as trophies.
+Icons from the SkyBlock list, pets and dyes keep their real look (no added glint); only fallback icons
+receive the glint to make them read as trophies.
 
 ## Item prices and value filter
 
@@ -135,7 +139,9 @@ Every detected drop is valued in coins using the following rule, in order:
    use their specific Bazaar id (`Enchanted Book (Ultimate Wise V)` → `ENCHANTMENT_ULTIMATE_WISE_5`).
 2. Otherwise **Auction House** (`/ah lowest bin`): the lowest Buy-It-Now price (`bin=true`,
    `starting_bid`) across all pages of `https://api.hypixel.net/v2/skyblock/auctions`, by item name.
-   Items missing from the official list (dyes, pets…) are also looked up by name.
+   Items missing from the official list (dyes, pets…) are also looked up by name. Pets use the
+   `[Lvl 1] <pet>` Auction House lowest BIN; when no level 1 pet is listed, the cheapest listing of
+   any level is used instead.
 3. Otherwise the **NPC sell price** (`npc_sell_price` from the official SkyBlock item list), if any.
 4. Otherwise the price is **unknown**.
 

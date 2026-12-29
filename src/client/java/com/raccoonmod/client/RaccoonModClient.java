@@ -124,7 +124,7 @@ public final class RaccoonModClient implements ClientModInitializer {
 	/** Called by the config GUI's Test Animation picker right before the screen closes itself. */
 	void playTestAndReopen(DropTier tier, RaccoonConfigScreen.Page page, boolean miscExpanded) {
 		DropTier testedTier = tier == null ? DropTier.CRAZY_RARE : tier;
-		String itemName = TestDrops.pick(testedTier, ItemIcons.petNames(), this.testRandom);
+		String itemName = TestDrops.pick(testedTier, ItemIcons.petNames(), ItemIcons.dyeNames(), this.testRandom);
 		DropEvent event = new DropEvent(itemName, testedTier);
 		ItemStack icon = ItemIcons.resolve(event, this.items);
 		ItemPrice price = this.prices.find(this.items.index(), event.itemName()).orElse(null);

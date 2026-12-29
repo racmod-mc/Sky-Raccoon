@@ -26,7 +26,7 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Base64;
-import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -50,45 +50,32 @@ import java.util.UUID;
  * </ol>
  */
 public final class ItemIcons {
-	private static final String TEXTURE_URL = "http://textures.minecraft.net/texture/";
+	private static final String TEXTURE_URL = "https://textures.minecraft.net/texture/";
 	private static final String PET_HEADS_RESOURCE = "/assets/raccoonmod/skyblock_pets.tsv";
-	/** Lower-case pet name → player-head skin hash, from the bundled pet table. */
-	private static final Map<String, String> PET_SKINS = loadPetSkins();
+	private static final String DYE_HEADS_RESOURCE = "/assets/raccoonmod/skyblock_dyes.tsv";
+	/** Bundled head table: lower-case name → skin hash, plus display names in file order. */
+	private record HeadTable(Map<String, String> skins, List<String> names) {
+	}
+
+	private static final HeadTable PET_HEADS = loadHeads(PET_HEADS_RESOURCE);
+	private static final HeadTable DYE_HEADS = loadHeads(DYE_HEADS_RESOURCE);
+	private static final Map<String, String> PET_SKINS = PET_HEADS.skins();
+	private static final Map<String, String> DYE_SKINS = DYE_HEADS.skins();
 	/** Pet base names as written in the bundled table (without the " Pet" suffix). */
-	private static final List<String> PET_NAMES = loadPetNames();
+	private static final List<String> PET_NAMES = PET_HEADS.names();
+	/** Dye names as written in the bundled table (with the " Dye" suffix). */
+	private static final List<String> DYE_NAMES = DYE_HEADS.names();
 
 	private ItemIcons() {
 	}
 
-	private static Map<String, String> loadPetSkins() {
-		Map<String, String> skins = new HashMap<>();
-		try (InputStream in = ItemIcons.class.getResourceAsStream(PET_HEADS_RESOURCE)) {
-			if (in == null) {
-				return Map.of();
-			}
-			try (BufferedReader reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
-				String line;
-				while ((line = reader.readLine()) != null) {
-					if (line.isBlank() || line.charAt(0) == '#') {
-						continue;
-					}
-					String[] parts = line.split("\t");
-					if (parts.length >= 2 && !parts[0].isBlank() && !parts[1].isBlank()) {
-						skins.put(parts[0].trim().toLowerCase(Locale.ROOT), parts[1].trim());
-					}
-				}
-			}
-		} catch (IOException ignored) {
-			// Missing or unreadable table: pets fall back to the keyword icons below.
-		}
-		return Map.copyOf(skins);
-	}
-
-	private static List<String> loadPetNames() {
+	/** Reads a bundled {@code name<TAB>skinHash} table, keeping file order. */
+	private static HeadTable loadHeads(String resource) {
+		Map<String, String> skins = new LinkedHashMap<>();
 		List<String> names = new ArrayList<>();
-		try (InputStream in = ItemIcons.class.getResourceAsStream(PET_HEADS_RESOURCE)) {
+		try (InputStream in = ItemIcons.class.getResourceAsStream(resource)) {
 			if (in == null) {
-				return List.of();
+				return new HeadTable(Map.of(), List.of());
 			}
 			try (BufferedReader reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
 				String line;
@@ -98,19 +85,26 @@ public final class ItemIcons {
 					}
 					String[] parts = line.split("\t");
 					if (parts.length >= 2 && !parts[0].isBlank() && !parts[1].isBlank()) {
-						names.add(parts[0].trim());
+						String name = parts[0].trim();
+						skins.put(name.toLowerCase(Locale.ROOT), parts[1].trim());
+						names.add(name);
 					}
 				}
 			}
 		} catch (IOException ignored) {
-			// Missing or unreadable table: the Test Animation picker uses its fallback pet names.
+			// Missing or unreadable table: those drops fall back to the keyword icons below.
 		}
-		return List.copyOf(names);
+		return new HeadTable(Map.copyOf(skins), List.copyOf(names));
 	}
 
 	/** Pet base names known from the bundled table, for random Test Animation picks. */
 	static List<String> petNames() {
 		return PET_NAMES;
+	}
+
+	/** Dye names known from the bundled table, for random Test Animation picks. */
+	static List<String> dyeNames() {
+		return DYE_NAMES;
 	}
 
 	/** Resolves the icon of a parsed drop. */
@@ -124,6 +118,25 @@ public final class ItemIcons {
 		String name = rawName == null ? "" : rawName.toLowerCase(Locale.ROOT).trim();
 		Minecraft minecraft = Minecraft.getInstance();
 
+		// SkyBlock dyes and pets are custom player heads: always try those tables first, so an
+		// item-list entry can never hijack the icon with a vanilla item or a spawn egg.
+		if (dyeBroadcast || name.contains("dye")) {
+			ItemStack head = dyeHead(name);
+			if (head != null) {
+				warmUpSkin(head, minecraft);
+				return head;
+			}
+			return glinted(new ItemStack(dyeItem(name)));
+		}
+		if (effectiveTier == DropTier.PET || isPetName(name)) {
+			ItemStack head = petHead(name);
+			if (head != null) {
+				warmUpSkin(head, minecraft);
+				return head;
+			}
+			return glinted(new ItemStack(petItem(name)));
+		}
+
 		if (items != null) {
 			Optional<SkyblockItem> match = items.resolve(rawName);
 			if (match.isPresent()) {
@@ -135,20 +148,10 @@ public final class ItemIcons {
 			}
 		}
 
-		Item item;
-		if (dyeBroadcast || name.contains("dye")) {
-			item = dyeItem(name);
-		} else if (effectiveTier == DropTier.PET || isPetName(name)) {
-			ItemStack head = petHead(name);
-			if (head != null) {
-				warmUpSkin(head, minecraft);
-				return head;
-			}
-			item = petItem(name);
-		} else {
-			item = itemFor(name);
-		}
-		ItemStack stack = new ItemStack(item);
+		return glinted(new ItemStack(itemFor(name)));
+	}
+
+	private static ItemStack glinted(ItemStack stack) {
 		stack.set(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, true);
 		return stack;
 	}
@@ -243,13 +246,26 @@ public final class ItemIcons {
 
 	/** Builds an unsigned textures property pointing at the skin hash; vanilla downloads and renders it. */
 	private static ResolvableProfile profileFor(String skinHash) {
-		String payload = "{\"textures\":{\"SKIN\":{\"url\":\"" + TEXTURE_URL + skinHash + "\"}}}";
+		UUID uuid = UUID.nameUUIDFromBytes(("raccoonmod:" + skinHash).getBytes(StandardCharsets.UTF_8));
+		String payload = "{\"timestamp\":" + System.currentTimeMillis()
+				+ ",\"profileId\":\"" + uuid + "\",\"profileName\":\"SkyBlock\""
+				+ ",\"signatureRequired\":false,\"textures\":{\"SKIN\":{\"url\":\""
+				+ TEXTURE_URL + skinHash + "\"}}}";
 		String encoded = Base64.getEncoder().encodeToString(payload.getBytes(StandardCharsets.UTF_8));
 		PropertyMap properties = new PropertyMap(HashMultimap.create());
 		properties.put("textures", new Property("textures", encoded));
-		UUID uuid = UUID.nameUUIDFromBytes(("raccoonmod:" + skinHash).getBytes(StandardCharsets.UTF_8));
 		GameProfile profile = new GameProfile(uuid, "SkyBlock", properties);
 		return ResolvableProfile.createResolved(profile);
+	}
+
+	/** Player-head stack for a bundled skin hash, or {@code null} when the hash is blank. */
+	private static ItemStack headFor(String skinHash) {
+		if (skinHash == null || skinHash.isBlank()) {
+			return null;
+		}
+		ItemStack head = new ItemStack(Items.PLAYER_HEAD);
+		head.set(DataComponents.PROFILE, profileFor(skinHash.trim()));
+		return head;
 	}
 
 	/** Starts downloading the head skin right away so it is ready before the item reaches the sky. */
@@ -269,6 +285,15 @@ public final class ItemIcons {
 	}
 
 	// ------------------------------------------------------------------ dyes
+
+	/** Renders a SkyBlock dye as its real player-head item when the bundled dye table knows it. */
+	private static ItemStack dyeHead(String name) {
+		if (DYE_SKINS.isEmpty()) {
+			return null;
+		}
+		String key = name.trim().replaceAll("\\s+", " ");
+		return headFor(DYE_SKINS.get(key));
+	}
 
 	private static Item dyeItem(String name) {
 		DyeColor color;
@@ -315,13 +340,7 @@ public final class ItemIcons {
 		} else if (base.startsWith("pet ")) {
 			base = base.substring(4).trim();
 		}
-		String hash = base.isEmpty() ? null : PET_SKINS.get(base);
-		if (hash == null) {
-			return null;
-		}
-		ItemStack head = new ItemStack(Items.PLAYER_HEAD);
-		head.set(DataComponents.PROFILE, profileFor(hash));
-		return head;
+		return headFor(base.isEmpty() ? null : PET_SKINS.get(base));
 	}
 
 	private static Item petItem(String name) {

@@ -130,16 +130,36 @@ public final class PriceBook {
 		// Unknown to the item list (dyes, pets…): only the Auction House can value it by name.
 		Long auction = this.auctionLowestBin.get(nameKey);
 		if (auction == null) {
-			// Pets are listed by level on the Auction House: use the level 1 lowest BIN.
+			// Pets are listed by level on the Auction House: use the level 1 lowest BIN, or the
+			// cheapest listing of any level when no level 1 pet is currently listed.
 			String petKey = petBaseName(nameKey);
 			if (petKey != null) {
 				auction = this.auctionLowestBin.get("[lvl 1] " + petKey);
+				if (auction == null) {
+					auction = lowestPetAuction(petKey);
+				}
 			}
 		}
 		if (auction != null) {
 			return Optional.of(new ItemPrice(auction, PriceSource.AUCTION_LOWEST_BIN));
 		}
 		return Optional.empty();
+	}
+
+	/** Cheapest Auction House listing of any level for a pet base name, or {@code null}. */
+	private Long lowestPetAuction(String petKey) {
+		String suffix = "] " + petKey;
+		Long lowest = null;
+		for (Map.Entry<String, Long> entry : this.auctionLowestBin.entrySet()) {
+			String key = entry.getKey();
+			if (key.startsWith("[lvl ") && key.endsWith(suffix)) {
+				Long value = entry.getValue();
+				if (value != null && (lowest == null || value < lowest)) {
+					lowest = value;
+				}
+			}
+		}
+		return lowest;
 	}
 
 	/** Base pet name used by Auction House listings: "ender dragon pet" → "ender dragon". */

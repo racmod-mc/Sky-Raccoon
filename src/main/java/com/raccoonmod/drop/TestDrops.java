@@ -63,9 +63,9 @@ public final class TestDrops {
 			"Periwinkle Dye",
 			"Mythological Dye",
 			"Sangria Dye",
-			"Strawberry Dye",
+			"Wild Strawberry Dye",
 			"Emerald Dye",
-			"Copper Dye");
+			"Brass Dye");
 
 	/** Used when the bundled pet table has no names. */
 	private static final List<String> FALLBACK_PETS = List.of(
@@ -85,6 +85,19 @@ public final class TestDrops {
 	 * @return a real drop name shown in the test animation banner
 	 */
 	public static String pick(DropTier tier, List<String> petNames, Random random) {
+		return pick(tier, petNames, null, random);
+	}
+
+	/**
+	 * Picks a random item name for the given rarity.
+	 *
+	 * @param tier     rarity to test
+	 * @param petNames pet base names (without the " Pet" suffix) available on the client, may be null
+	 * @param dyeNames dye names available on the client, may be null
+	 * @param random   random source, may be null
+	 * @return a real drop name shown in the test animation banner
+	 */
+	public static String pick(DropTier tier, List<String> petNames, List<String> dyeNames, Random random) {
 		Random rng = random == null ? new Random() : random;
 		if (tier == null) {
 			return RNGESUS.get(0);
@@ -93,6 +106,10 @@ public final class TestDrops {
 			List<String> pets = petNames == null || petNames.isEmpty() ? FALLBACK_PETS : petNames;
 			String base = pets.get(rng.nextInt(pets.size()));
 			return base.endsWith(" Pet") ? base : base + " Pet";
+		}
+		if (tier == DropTier.DYE && dyeNames != null && !dyeNames.isEmpty()) {
+			String dye = dyeNames.get(rng.nextInt(dyeNames.size()));
+			return dye.endsWith(" Dye") ? dye : dye + " Dye";
 		}
 		List<String> pool = switch (tier) {
 			case RARE -> RARE;
