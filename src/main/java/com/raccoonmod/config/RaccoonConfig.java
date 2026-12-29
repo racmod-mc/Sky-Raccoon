@@ -108,6 +108,66 @@ public final class RaccoonConfig {
 	/** Hide the white, yellow and orange dust around a full Armor of Divan with Divan's Powder Coating. */
 	public boolean hideDivanCoatingParticles = false;
 
+	/** Show the Friends chat prefix as a badge. */
+	public boolean chatPrefixFriends = true;
+
+	/** RGB colour (no alpha) of the Friends chat prefix badge. */
+	public int chatPrefixFriendsColor = 0xFF55FF;
+
+	/** RGB colour (no alpha) of the Friends chat prefix badge border. */
+	public int chatPrefixFriendsBorderColor = 0xFFFFFF;
+
+	/** RGB colour (no alpha) of the Friends chat prefix badge text. */
+	public int chatPrefixFriendsTextColor = 0xFFFFFF;
+
+	/** Show the Guild chat prefix as a badge. */
+	public boolean chatPrefixGuild = true;
+
+	/** RGB colour (no alpha) of the Guild chat prefix badge. */
+	public int chatPrefixGuildColor = 0x55FF55;
+
+	/** RGB colour (no alpha) of the Guild chat prefix badge border. */
+	public int chatPrefixGuildBorderColor = 0xFFFFFF;
+
+	/** RGB colour (no alpha) of the Guild chat prefix badge text. */
+	public int chatPrefixGuildTextColor = 0xFFFFFF;
+
+	/** Show the Party chat prefix as a badge. */
+	public boolean chatPrefixParty = true;
+
+	/** RGB colour (no alpha) of the Party chat prefix badge. */
+	public int chatPrefixPartyColor = 0x5555FF;
+
+	/** RGB colour (no alpha) of the Party chat prefix badge border. */
+	public int chatPrefixPartyBorderColor = 0xFFFFFF;
+
+	/** RGB colour (no alpha) of the Party chat prefix badge text. */
+	public int chatPrefixPartyTextColor = 0xFFFFFF;
+
+	/** Show the Officer chat prefix as a badge. */
+	public boolean chatPrefixOfficer = true;
+
+	/** RGB colour (no alpha) of the Officer chat prefix badge. */
+	public int chatPrefixOfficerColor = 0x55FFFF;
+
+	/** RGB colour (no alpha) of the Officer chat prefix badge border. */
+	public int chatPrefixOfficerBorderColor = 0xFFFFFF;
+
+	/** RGB colour (no alpha) of the Officer chat prefix badge text. */
+	public int chatPrefixOfficerTextColor = 0xFFFFFF;
+
+	/** Show the private message To/From prefix as a badge. */
+	public boolean chatPrefixPrivate = true;
+
+	/** RGB colour (no alpha) of the private message badge. */
+	public int chatPrefixPrivateColor = 0xFFAA00;
+
+	/** RGB colour (no alpha) of the private message badge border. */
+	public int chatPrefixPrivateBorderColor = 0xFFFFFF;
+
+	/** RGB colour (no alpha) of the private message badge text. */
+	public int chatPrefixPrivateTextColor = 0xFFFFFF;
+
 	/** A fresh default configuration. */
 	public RaccoonConfig() {
 	}
@@ -206,6 +266,21 @@ public final class RaccoonConfig {
 		}
 		gemstoneComboHudScale = Math.max(MIN_GEMSTONE_HUD_SCALE, Math.min(MAX_GEMSTONE_HUD_SCALE, gemstoneComboHudScale));
 		gemstoneComboHudColor &= 0xFFFFFF;
+		chatPrefixFriendsColor &= 0xFFFFFF;
+		chatPrefixGuildColor &= 0xFFFFFF;
+		chatPrefixPartyColor &= 0xFFFFFF;
+		chatPrefixOfficerColor &= 0xFFFFFF;
+		chatPrefixPrivateColor &= 0xFFFFFF;
+		chatPrefixFriendsBorderColor &= 0xFFFFFF;
+		chatPrefixGuildBorderColor &= 0xFFFFFF;
+		chatPrefixPartyBorderColor &= 0xFFFFFF;
+		chatPrefixOfficerBorderColor &= 0xFFFFFF;
+		chatPrefixPrivateBorderColor &= 0xFFFFFF;
+		chatPrefixFriendsTextColor &= 0xFFFFFF;
+		chatPrefixGuildTextColor &= 0xFFFFFF;
+		chatPrefixPartyTextColor &= 0xFFFFFF;
+		chatPrefixOfficerTextColor &= 0xFFFFFF;
+		chatPrefixPrivateTextColor &= 0xFFFFFF;
 		if (Float.isNaN(gemstoneComboHudOpacity)) {
 			gemstoneComboHudOpacity = 1.0F;
 		}

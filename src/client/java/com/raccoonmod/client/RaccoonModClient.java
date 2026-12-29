@@ -349,7 +349,7 @@ public final class RaccoonModClient implements ClientModInitializer {
 	}
 
 	/** Config used by the HUD renderer, or {@code null} before the mod is initialized. */
-	static RaccoonConfig currentConfig() {
+	public static RaccoonConfig currentConfig() {
 		RaccoonModClient client = instance;
 		return client == null ? null : client.config;
 	}

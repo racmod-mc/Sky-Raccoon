@@ -141,11 +141,13 @@ public final class RaccoonConfigScreen extends Screen {
 	private Page page = Page.ABOUT;
 	private boolean miscExpanded = false;
 	private boolean funExpanded = false;
+	private boolean chatExpanded = false;
 	private boolean gemstoneComboOpen = true;
 	private boolean valueFilterOpen = false;
 	private boolean rarityOpen = false;
 	private boolean testMenuOpen = false;
 	private boolean levelUpOpen = false;
+	private final java.util.Set<String> openChatPrefixes = new java.util.HashSet<>();
 	private boolean soundPopupOpen = false;
 	private String soundSearch = "";
 	private int soundScroll = 0;
@@ -163,10 +165,12 @@ public final class RaccoonConfigScreen extends Screen {
 	private boolean draggingOptionsBar = false;
 	/** "disc", "value" or "opacity" while a color picker control is dragged. */
 	private String draggingPicker = null;
+	/** Option id of the color picker card being dragged. */
+	private String draggingPickerId = null;
 	private float pickerHue = 0.0F;
 	private float pickerSat = 0.0F;
 	private float pickerVal = 1.0F;
-	private boolean pickerInit = false;
+	private String pickerInitId = null;
 	private int pickerLastRgb = -1;
 	private String hexEdit = "";
 	private Component status;
@@ -179,7 +183,7 @@ public final class RaccoonConfigScreen extends Screen {
 	private final String modTitle = "RaccoonMod";
 
 	/** The right panel shows exactly one page, or the placeholder when none is selected. */
-	enum Page { ABOUT, NONE, MISC, DROP_ANIMATIONS, GEMSTONE_COMBO, MINING, TEST }
+	enum Page { ABOUT, NONE, MISC, DROP_ANIMATIONS, GEMSTONE_COMBO, MINING, CHAT_PREFIX, TEST }
 
 	private enum Focus { NONE, SEARCH, MIN_VALUE, SOUND_SEARCH, COLOR_HEX }
 
@@ -192,6 +196,8 @@ public final class RaccoonConfigScreen extends Screen {
 	private static final int KIND_FUN = 4;
 	private static final int KIND_GEMSTONE = 5;
 	private static final int KIND_MINING = 6;
+	private static final int KIND_CHAT = 7;
+	private static final int KIND_CHAT_PREFIX = 8;
 	private static final int TEST_BUTTON_WIDTH = 100;
 	private static final int ABOUT_BUTTON_WIDTH = 130;
 	private static final int ABOUT_BUTTON_HEIGHT = 18;
@@ -278,6 +284,7 @@ public final class RaccoonConfigScreen extends Screen {
 		this.page = initialPage == null ? Page.ABOUT : initialPage;
 		this.miscExpanded = miscExpanded;
 		this.funExpanded = this.page == Page.GEMSTONE_COMBO;
+		this.chatExpanded = this.page == Page.CHAT_PREFIX;
 		String name = "RaccoonMod";
 		String version = "dev";
 		ModContainer container = FabricLoader.getInstance().getModContainer(RaccoonModClient.MOD_ID).orElse(null);
@@ -331,8 +338,9 @@ public final class RaccoonConfigScreen extends Screen {
 		this.draggingSlider = null;
 		this.draggingOptionsBar = false;
 		this.draggingPicker = null;
+		this.draggingPickerId = null;
 		this.hexEdit = "";
-		this.pickerInit = false;
+		this.pickerInitId = null;
 		layoutOptions();
 	}
 
@@ -357,6 +365,71 @@ public final class RaccoonConfigScreen extends Screen {
 				new Opt(OptKind.SLIDER, "volume", "Volume",
 						"Sound volume of the animation.", CARD_HEIGHT, 0)
 		);
+	}
+
+	private record ChatPrefixGroup(String id, String title, String description, List<Opt> options) {
+	}
+
+	private List<ChatPrefixGroup> chatPrefixGroups() {
+		return List.of(
+				new ChatPrefixGroup("prefixfriends", "Friends", "Friends chat prefix badge.", List.of(
+						new Opt(OptKind.BOOL, "chatfriend", "Enabled",
+								"Show the Friends chat prefix as a badge.", CARD_HEIGHT, 1),
+						new Opt(OptKind.COLOR, "chatfriendcolor", "Color",
+								"Badge color for Friends chat.", COLOR_CARD_HEIGHT, 1),
+						new Opt(OptKind.COLOR, "chatfriendbordercolor", "Border Color",
+								"Badge border color for Friends chat.", COLOR_CARD_HEIGHT, 1),
+						new Opt(OptKind.COLOR, "chatfriendtextcolor", "Text Color",
+								"Badge text color for Friends chat.", COLOR_CARD_HEIGHT, 1))),
+				new ChatPrefixGroup("prefixguild", "Guild", "Guild chat prefix badge.", List.of(
+						new Opt(OptKind.BOOL, "chatguild", "Enabled",
+								"Show the Guild chat prefix as a badge.", CARD_HEIGHT, 1),
+						new Opt(OptKind.COLOR, "chatguildcolor", "Color",
+								"Badge color for Guild chat.", COLOR_CARD_HEIGHT, 1),
+						new Opt(OptKind.COLOR, "chatguildbordercolor", "Border Color",
+								"Badge border color for Guild chat.", COLOR_CARD_HEIGHT, 1),
+						new Opt(OptKind.COLOR, "chatguildtextcolor", "Text Color",
+								"Badge text color for Guild chat.", COLOR_CARD_HEIGHT, 1))),
+				new ChatPrefixGroup("prefixparty", "Party", "Party chat prefix badge.", List.of(
+						new Opt(OptKind.BOOL, "chatparty", "Enabled",
+								"Show the Party chat prefix as a badge.", CARD_HEIGHT, 1),
+						new Opt(OptKind.COLOR, "chatpartycolor", "Color",
+								"Badge color for Party chat.", COLOR_CARD_HEIGHT, 1),
+						new Opt(OptKind.COLOR, "chatpartybordercolor", "Border Color",
+								"Badge border color for Party chat.", COLOR_CARD_HEIGHT, 1),
+						new Opt(OptKind.COLOR, "chatpartytextcolor", "Text Color",
+								"Badge text color for Party chat.", COLOR_CARD_HEIGHT, 1))),
+				new ChatPrefixGroup("prefixofficer", "Officer", "Officer chat prefix badge.", List.of(
+						new Opt(OptKind.BOOL, "chatofficer", "Enabled",
+								"Show the Officer chat prefix as a badge.", CARD_HEIGHT, 1),
+						new Opt(OptKind.COLOR, "chatofficercolor", "Color",
+								"Badge color for Officer chat.", COLOR_CARD_HEIGHT, 1),
+						new Opt(OptKind.COLOR, "chatofficerbordercolor", "Border Color",
+								"Badge border color for Officer chat.", COLOR_CARD_HEIGHT, 1),
+						new Opt(OptKind.COLOR, "chatofficertextcolor", "Text Color",
+								"Badge text color for Officer chat.", COLOR_CARD_HEIGHT, 1))),
+				new ChatPrefixGroup("prefixprivate", "Private Message", "Private message To/From badge.", List.of(
+						new Opt(OptKind.BOOL, "chatprivate", "Enabled",
+								"Show the private message To/From prefix as a badge.", CARD_HEIGHT, 1),
+						new Opt(OptKind.COLOR, "chatprivatecolor", "Color",
+								"Badge color for private messages.", COLOR_CARD_HEIGHT, 1),
+						new Opt(OptKind.COLOR, "chatprivatebordercolor", "Border Color",
+								"Badge border color for private messages.", COLOR_CARD_HEIGHT, 1),
+						new Opt(OptKind.COLOR, "chatprivatetextcolor", "Text Color",
+								"Badge text color for private messages.", COLOR_CARD_HEIGHT, 1)))
+		);
+	}
+
+	private List<Opt> chatPrefixOptions() {
+		List<Opt> all = new ArrayList<>();
+		for (ChatPrefixGroup group : chatPrefixGroups()) {
+			all.add(new Opt(OptKind.ACCORDION, group.id(), group.title(), group.description(), ACCORDION_HEIGHT, 0));
+			for (Opt opt : group.options()) {
+				opt.depth = 0;
+				all.add(opt);
+			}
+		}
+		return all;
 	}
 
 	private List<Opt> valueFilterOptions() {
@@ -427,6 +500,7 @@ public final class RaccoonConfigScreen extends Screen {
 		all.addAll(testOptions());
 		all.addAll(levelUpOptions());
 		all.addAll(gemstoneComboOptions());
+		all.addAll(chatPrefixOptions());
 		all.add(divanParticlesOption());
 		all.add(new Opt(OptKind.ACCORDION, "levelUp", "Level Up",
 				"SkyBlock level up animation and sound.", ACCORDION_HEIGHT, 0));
@@ -459,6 +533,18 @@ public final class RaccoonConfigScreen extends Screen {
 		}
 		if (this.page == Page.MINING) {
 			defs.add(divanParticlesOption());
+			return defs;
+		}
+		if (this.page == Page.CHAT_PREFIX) {
+			for (ChatPrefixGroup group : chatPrefixGroups()) {
+				defs.add(new Opt(OptKind.ACCORDION, group.id(), group.title(), null, ACCORDION_HEIGHT, 0));
+				if (this.openChatPrefixes.contains(group.id())) {
+					for (Opt opt : group.options()) {
+						opt.depth = 1;
+						defs.add(opt);
+					}
+				}
+			}
 			return defs;
 		}
 		if (this.page == Page.GEMSTONE_COMBO) {
@@ -557,6 +643,11 @@ public final class RaccoonConfigScreen extends Screen {
 			case "gemcombo" -> config.gemstoneCombo;
 			case "gemsplash" -> config.gemstoneSplash;
 			case "divanparticles" -> config.hideDivanCoatingParticles;
+			case "chatfriend" -> config.chatPrefixFriends;
+			case "chatguild" -> config.chatPrefixGuild;
+			case "chatparty" -> config.chatPrefixParty;
+			case "chatofficer" -> config.chatPrefixOfficer;
+			case "chatprivate" -> config.chatPrefixPrivate;
 			default -> false;
 		};
 	}
@@ -573,6 +664,11 @@ public final class RaccoonConfigScreen extends Screen {
 			case "gemcombo" -> config.gemstoneCombo = !config.gemstoneCombo;
 			case "gemsplash" -> config.gemstoneSplash = !config.gemstoneSplash;
 			case "divanparticles" -> config.hideDivanCoatingParticles = !config.hideDivanCoatingParticles;
+			case "chatfriend" -> config.chatPrefixFriends = !config.chatPrefixFriends;
+			case "chatguild" -> config.chatPrefixGuild = !config.chatPrefixGuild;
+			case "chatparty" -> config.chatPrefixParty = !config.chatPrefixParty;
+			case "chatofficer" -> config.chatPrefixOfficer = !config.chatPrefixOfficer;
+			case "chatprivate" -> config.chatPrefixPrivate = !config.chatPrefixPrivate;
 			default -> {
 				return;
 			}
@@ -585,6 +681,13 @@ public final class RaccoonConfigScreen extends Screen {
 		int y = this.windowY + 70;
 		rows.add(new CatRow(KIND_ABOUT, "About", 0, this.page == Page.ABOUT, false, false, y));
 		y += CATEGORY_ROW_HEIGHT;
+		rows.add(new CatRow(KIND_CHAT, "Chat", 1, false, true, this.chatExpanded, y));
+		y += CATEGORY_ROW_HEIGHT;
+		if (this.chatExpanded) {
+			rows.add(new CatRow(KIND_CHAT_PREFIX, "Prefix", 2, this.page == Page.CHAT_PREFIX,
+					false, false, y));
+			y += CATEGORY_ROW_HEIGHT;
+		}
 		rows.add(new CatRow(KIND_FUN, "Fun", 1, false, true, this.funExpanded, y));
 		y += CATEGORY_ROW_HEIGHT;
 		if (this.funExpanded) {
@@ -613,6 +716,7 @@ public final class RaccoonConfigScreen extends Screen {
 			case ABOUT -> "Information about RaccoonMod.";
 			case MISC -> "Other RaccoonMod settings.";
 			case MINING -> "Mining settings.";
+			case CHAT_PREFIX -> "Replace Hypixel chat prefixes with colored badges.";
 			case DROP_ANIMATIONS -> "Choose which drops trigger the animation.";
 			case GEMSTONE_COMBO -> {
 				String area = this.mod.gemstoneManager() == null ? "" : this.mod.gemstoneManager().area();
@@ -635,6 +739,24 @@ public final class RaccoonConfigScreen extends Screen {
 		if (kind == KIND_ABOUT) {
 			this.page = Page.ABOUT;
 			this.miscExpanded = false;
+			this.chatExpanded = false;
+			this.optionsScroll = 0;
+		} else if (kind == KIND_CHAT) {
+			if (arrowClick) {
+				this.chatExpanded = !this.chatExpanded;
+				if (!this.chatExpanded && this.page == Page.CHAT_PREFIX) {
+					this.page = Page.NONE;
+				}
+			} else {
+				this.chatExpanded = true;
+				if (this.page != Page.CHAT_PREFIX) {
+					this.page = Page.CHAT_PREFIX;
+				}
+			}
+			this.optionsScroll = 0;
+		} else if (kind == KIND_CHAT_PREFIX) {
+			this.page = Page.CHAT_PREFIX;
+			this.chatExpanded = true;
 			this.optionsScroll = 0;
 		} else if (kind == KIND_MISC) {
 			if (arrowClick) {
@@ -1027,6 +1149,11 @@ public final class RaccoonConfigScreen extends Screen {
 		config.gemstoneCombo = on;
 		config.gemstoneSplash = on;
 		config.hideDivanCoatingParticles = on;
+		config.chatPrefixFriends = on;
+		config.chatPrefixGuild = on;
+		config.chatPrefixParty = on;
+		config.chatPrefixOfficer = on;
+		config.chatPrefixPrivate = on;
 		saveNow();
 		setStatus(on ? "All features turned on." : "All features turned off.", on ? COLOR_GREEN : COLOR_YELLOW);
 	}
@@ -1200,6 +1327,10 @@ public final class RaccoonConfigScreen extends Screen {
 							this.levelUpOpen = !this.levelUpOpen;
 						} else if ("gemstoneCombo".equals(placed.opt.id)) {
 							this.gemstoneComboOpen = !this.gemstoneComboOpen;
+						} else if (placed.opt.id != null && placed.opt.id.startsWith("prefix")) {
+							if (!this.openChatPrefixes.remove(placed.opt.id)) {
+								this.openChatPrefixes.add(placed.opt.id);
+							}
 						}
 						layoutOptions();
 						return true;
@@ -1278,8 +1409,8 @@ public final class RaccoonConfigScreen extends Screen {
 	@Override
 	public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
 		if (event.button() == 1) {
-			if (this.draggingPicker != null) {
-				updatePickerFromMouse(this.draggingPicker, event.x(), event.y());
+			if (this.draggingPicker != null && this.draggingPickerId != null) {
+				updatePickerFromMouse(this.draggingPickerId, this.draggingPicker, event.x(), event.y());
 				return true;
 			}
 			if (this.draggingSlider != null) {
@@ -1303,6 +1434,7 @@ public final class RaccoonConfigScreen extends Screen {
 				|| this.draggingPicker != null;
 		if (this.draggingPicker != null) {
 			this.draggingPicker = null;
+			this.draggingPickerId = null;
 			saveNow();
 		}
 		this.draggingSlider = null;
@@ -1520,7 +1652,7 @@ public final class RaccoonConfigScreen extends Screen {
 		} else if (this.page == Page.ABOUT) {
 			drawAboutPage(g, mouseX, mouseY);
 		} else if (this.page == Page.DROP_ANIMATIONS || this.page == Page.MISC || this.page == Page.GEMSTONE_COMBO
-				|| this.page == Page.MINING || this.page == Page.TEST) {
+				|| this.page == Page.MINING || this.page == Page.CHAT_PREFIX || this.page == Page.TEST) {
 			drawPlacedOptions(g, mouseX, mouseY);
 		} else {
 			drawPlaceholder(g, "Choose a subcategory", "Select a subcategory on the left to view its settings.");
@@ -1554,7 +1686,8 @@ public final class RaccoonConfigScreen extends Screen {
 		}
 		for (CatRow row : rows) {
 			int color = row.selected ? COLOR_CATEGORY_SELECTED
-					: (row.kind == KIND_DROP || row.kind == KIND_GEMSTONE ? COLOR_SUBCATEGORY : COLOR_CATEGORY);
+					: (row.kind == KIND_DROP || row.kind == KIND_GEMSTONE || row.kind == KIND_CHAT_PREFIX
+							? COLOR_SUBCATEGORY : COLOR_CATEGORY);
 			float anchorX = this.windowX + (this.leftPanelWidth + 20 + Math.max(0, row.indent - 1) * 10) / 2F;
 			int textWidth = this.font.width(row.label);
 			g.pose().pushMatrix();
@@ -1736,33 +1869,84 @@ public final class RaccoonConfigScreen extends Screen {
 		return new Rect(placed.x + 10, placed.y + PICKER_TOP + PICKER_DISC_SIZE + 4, PICKER_HEX_W, FIELD_HEIGHT);
 	}
 
-	/** Keeps the picker HSV values in sync with the config color when it changes elsewhere. */
-	private void syncPicker() {
-		int rgb = this.mod.config().gemstoneComboHudColor & 0xFFFFFF;
-		if (!this.pickerInit || rgb != this.pickerLastRgb) {
+	/** Config RGB color behind a color card: the HUD color or a chat prefix badge color. */
+	private int colorValue(String id) {
+		RaccoonConfig config = this.mod.config();
+		return switch (id) {
+			case "chatfriendcolor" -> config.chatPrefixFriendsColor;
+			case "chatguildcolor" -> config.chatPrefixGuildColor;
+			case "chatpartycolor" -> config.chatPrefixPartyColor;
+			case "chatofficercolor" -> config.chatPrefixOfficerColor;
+			case "chatprivatecolor" -> config.chatPrefixPrivateColor;
+			case "chatfriendbordercolor" -> config.chatPrefixFriendsBorderColor;
+			case "chatguildbordercolor" -> config.chatPrefixGuildBorderColor;
+			case "chatpartybordercolor" -> config.chatPrefixPartyBorderColor;
+			case "chatofficerbordercolor" -> config.chatPrefixOfficerBorderColor;
+			case "chatprivatebordercolor" -> config.chatPrefixPrivateBorderColor;
+			case "chatfriendtextcolor" -> config.chatPrefixFriendsTextColor;
+			case "chatguildtextcolor" -> config.chatPrefixGuildTextColor;
+			case "chatpartytextcolor" -> config.chatPrefixPartyTextColor;
+			case "chatofficertextcolor" -> config.chatPrefixOfficerTextColor;
+			case "chatprivatetextcolor" -> config.chatPrefixPrivateTextColor;
+			default -> config.gemstoneComboHudColor;
+		};
+	}
+
+	private void setColorValue(String id, int rgb) {
+		RaccoonConfig config = this.mod.config();
+		switch (id) {
+			case "chatfriendcolor" -> config.chatPrefixFriendsColor = rgb;
+			case "chatguildcolor" -> config.chatPrefixGuildColor = rgb;
+			case "chatpartycolor" -> config.chatPrefixPartyColor = rgb;
+			case "chatofficercolor" -> config.chatPrefixOfficerColor = rgb;
+			case "chatprivatecolor" -> config.chatPrefixPrivateColor = rgb;
+			case "chatfriendbordercolor" -> config.chatPrefixFriendsBorderColor = rgb;
+			case "chatguildbordercolor" -> config.chatPrefixGuildBorderColor = rgb;
+			case "chatpartybordercolor" -> config.chatPrefixPartyBorderColor = rgb;
+			case "chatofficerbordercolor" -> config.chatPrefixOfficerBorderColor = rgb;
+			case "chatprivatebordercolor" -> config.chatPrefixPrivateBorderColor = rgb;
+			case "chatfriendtextcolor" -> config.chatPrefixFriendsTextColor = rgb;
+			case "chatguildtextcolor" -> config.chatPrefixGuildTextColor = rgb;
+			case "chatpartytextcolor" -> config.chatPrefixPartyTextColor = rgb;
+			case "chatofficertextcolor" -> config.chatPrefixOfficerTextColor = rgb;
+			case "chatprivatetextcolor" -> config.chatPrefixPrivateTextColor = rgb;
+			default -> config.gemstoneComboHudColor = rgb;
+		}
+	}
+
+	/** True for the Gemstone Combo HUD color, which also has opacity and Chroma. */
+	private static boolean isHudColor(String id) {
+		return "gemcolor".equals(id);
+	}
+
+	/** Keeps the picker HSV values in sync with the config color of this card. */
+	private void syncPicker(String id) {
+		int rgb = colorValue(id) & 0xFFFFFF;
+		if (!id.equals(this.pickerInitId) || rgb != this.pickerLastRgb) {
 			float[] hsv = HsvColor.fromRgb(rgb);
 			this.pickerHue = hsv[0];
 			this.pickerSat = hsv[1];
 			this.pickerVal = hsv[2];
 			this.pickerLastRgb = rgb;
-			this.pickerInit = true;
+			this.pickerInitId = id;
 		}
 	}
 
-	private void applyPicker() {
+	private void applyPicker(String id) {
 		int rgb = HsvColor.toRgb(this.pickerHue, this.pickerSat, this.pickerVal);
-		RaccoonConfig config = this.mod.config();
 		this.pickerLastRgb = rgb;
-		if (rgb != (config.gemstoneComboHudColor & 0xFFFFFF)) {
-			config.gemstoneComboHudColor = rgb;
+		if (rgb != (colorValue(id) & 0xFFFFFF)) {
+			setColorValue(id, rgb);
 			saveNow();
 		}
 	}
 
 	private void handlePickerClick(PlacedOpt placed, double mx, double my) {
-		syncPicker();
+		String id = placed.opt.id;
+		boolean hudColor = isHudColor(id);
+		syncPicker(id);
 		RaccoonConfig config = this.mod.config();
-		if (pickerSwatchRect(placed).contains(mx, my)) {
+		if (hudColor && pickerSwatchRect(placed).contains(mx, my)) {
 			config.gemstoneComboHudChroma = !config.gemstoneComboHudChroma;
 			saveNow();
 			setStatus("Chroma: " + (config.gemstoneComboHudChroma ? "ON" : "OFF"), COLOR_AQUA);
@@ -1770,9 +1954,10 @@ public final class RaccoonConfigScreen extends Screen {
 			return;
 		}
 		if (pickerHexRect(placed).contains(mx, my)) {
-			this.hexEdit = HsvColor.toHex(config.gemstoneComboHudColor);
+			this.hexEdit = HsvColor.toHex(colorValue(id));
 			setFocus(Focus.COLOR_HEX);
 			this.draggingPicker = null;
+			this.draggingPickerId = id;
 			return;
 		}
 		Rect disc = pickerDiscRect(placed);
@@ -1781,33 +1966,39 @@ public final class RaccoonConfigScreen extends Screen {
 		if (Math.hypot(dx, dy) <= disc.w / 2.0 + 1.0) {
 			setFocus(Focus.NONE);
 			this.draggingPicker = "disc";
-			updatePickerFromMouse("disc", mx, my);
+			this.draggingPickerId = id;
+			updatePickerFromMouse(id, "disc", mx, my);
 			return;
 		}
 		Rect valueBar = pickerBarRect(placed, false);
 		if (inside(mx, my, valueBar.x - 2, valueBar.y - 2, valueBar.w + 4, valueBar.h + 4)) {
 			setFocus(Focus.NONE);
 			this.draggingPicker = "value";
-			updatePickerFromMouse("value", mx, my);
+			this.draggingPickerId = id;
+			updatePickerFromMouse(id, "value", mx, my);
 			return;
 		}
-		Rect opacityBar = pickerBarRect(placed, true);
-		if (inside(mx, my, opacityBar.x - 2, opacityBar.y - 2, opacityBar.w + 4, opacityBar.h + 4)) {
-			setFocus(Focus.NONE);
-			this.draggingPicker = "opacity";
-			updatePickerFromMouse("opacity", mx, my);
-			return;
+		if (hudColor) {
+			Rect opacityBar = pickerBarRect(placed, true);
+			if (inside(mx, my, opacityBar.x - 2, opacityBar.y - 2, opacityBar.w + 4, opacityBar.h + 4)) {
+				setFocus(Focus.NONE);
+				this.draggingPicker = "opacity";
+				this.draggingPickerId = id;
+				updatePickerFromMouse(id, "opacity", mx, my);
+				return;
+			}
 		}
 		setFocus(Focus.NONE);
 		this.draggingPicker = null;
+		this.draggingPickerId = null;
 	}
 
-	private void updatePickerFromMouse(String kind, double mx, double my) {
-		PlacedOpt placed = placedOption("gemcolor");
+	private void updatePickerFromMouse(String id, String kind, double mx, double my) {
+		PlacedOpt placed = placedOption(id);
 		if (placed == null) {
 			return;
 		}
-		syncPicker();
+		syncPicker(id);
 		RaccoonConfig config = this.mod.config();
 		switch (kind) {
 			case "disc" -> {
@@ -1819,14 +2010,14 @@ public final class RaccoonConfigScreen extends Screen {
 				float distance = (float) Math.sqrt(dx * dx + dy * dy);
 				this.pickerHue = (float) ((Math.atan2(dy, dx) / (Math.PI * 2.0) + 1.0) % 1.0);
 				this.pickerSat = Math.max(0.0F, Math.min(1.0F, distance / (disc.w / 2.0F)));
-				applyPicker();
+				applyPicker(id);
 			}
 			case "value" -> {
 				Rect bar = pickerBarRect(placed, false);
 				float t = (float) ((my - bar.y) / (double) Math.max(1, bar.h - 1));
 				float value = 1.0F - Math.max(0.0F, Math.min(1.0F, t));
 				this.pickerVal = Math.round(value * 100.0F) / 100.0F;
-				applyPicker();
+				applyPicker(id);
 			}
 			case "opacity" -> {
 				Rect bar = pickerBarRect(placed, true);
@@ -1857,16 +2048,18 @@ public final class RaccoonConfigScreen extends Screen {
 		} catch (NumberFormatException e) {
 			return;
 		}
-		RaccoonConfig config = this.mod.config();
-		if (rgb != (config.gemstoneComboHudColor & 0xFFFFFF)) {
-			config.gemstoneComboHudColor = rgb;
+		String id = this.pickerInitId == null ? "gemcolor" : this.pickerInitId;
+		if (rgb != (colorValue(id) & 0xFFFFFF)) {
+			setColorValue(id, rgb);
 			saveNow();
 		}
-		this.pickerInit = false;
+		this.pickerInitId = null;
 	}
 
 	private void drawColorPicker(GuiGraphicsExtractor g, PlacedOpt placed, int mouseX, int mouseY) {
-		syncPicker();
+		String id = placed.opt.id;
+		boolean hudColor = isHudColor(id);
+		syncPicker(id);
 		RaccoonConfig config = this.mod.config();
 		int top = placed.y + PICKER_TOP;
 		Rect disc = pickerDiscRect(placed);
@@ -1882,34 +2075,39 @@ public final class RaccoonConfigScreen extends Screen {
 		Rect valueBar = pickerBarRect(placed, false);
 		fillRoundedRect(g, valueBar.x - 1, valueBar.y - 1, valueBar.w + 2, valueBar.h + 2, 4, 0xFF101014);
 		drawValueBar(g, valueBar);
-		Rect opacityBar = pickerBarRect(placed, true);
-		fillRoundedRect(g, opacityBar.x - 1, opacityBar.y - 1, opacityBar.w + 2, opacityBar.h + 2, 4, 0xFF101014);
-		drawOpacityBar(g, opacityBar);
+		Rect opacityBar = null;
+		if (hudColor) {
+			opacityBar = pickerBarRect(placed, true);
+			fillRoundedRect(g, opacityBar.x - 1, opacityBar.y - 1, opacityBar.w + 2, opacityBar.h + 2, 4, 0xFF101014);
+			drawOpacityBar(g, opacityBar);
+		}
 
-		// Small square: current color preview and Chroma toggle.
+		// Small square: current color preview and, for the HUD color, the Chroma toggle.
 		Rect swatch = pickerSwatchRect(placed);
-		boolean chroma = config.gemstoneComboHudChroma;
+		boolean chroma = hudColor && config.gemstoneComboHudChroma;
 		boolean hovered = swatch.contains(mouseX, mouseY);
-		int frame = chroma ? COLOR_AQUA : (hovered ? 0xFFE0E0E0 : 0xFF101014);
+		int frame = chroma ? COLOR_AQUA : (hovered && hudColor ? 0xFFE0E0E0 : 0xFF101014);
 		fillRoundedRect(g, swatch.x - 1, swatch.y - 1, swatch.w + 2, swatch.h + 2, 4, frame);
 		int swatchColor;
 		if (chroma) {
 			float hue = (float) ((System.nanoTime() / 1_000_000_000.0 * 0.25) % 1.0);
 			swatchColor = 0xFF000000 | HsvColor.toRgb(hue, 0.72F, 1.0F);
 		} else {
-			swatchColor = 0xFF000000 | (config.gemstoneComboHudColor & 0xFFFFFF);
+			swatchColor = 0xFF000000 | (colorValue(id) & 0xFFFFFF);
 		}
 		fillRoundedRect(g, swatch.x, swatch.y, swatch.w, swatch.h, 3, swatchColor);
 
 		int numberY = top + PICKER_BAR_H + 3;
 		drawCenteredSmall(g, Integer.toString(Math.round(this.pickerVal * 100.0F)),
 				valueBar.x + valueBar.w / 2.0F, numberY, COLOR_GRAY);
-		drawCenteredSmall(g, Integer.toString(Math.round(config.gemstoneComboHudOpacity * 100.0F)),
-				opacityBar.x + opacityBar.w / 2.0F, numberY, COLOR_GRAY);
+		if (opacityBar != null) {
+			drawCenteredSmall(g, Integer.toString(Math.round(config.gemstoneComboHudOpacity * 100.0F)),
+					opacityBar.x + opacityBar.w / 2.0F, numberY, COLOR_GRAY);
+		}
 
 		Rect hex = pickerHexRect(placed);
 		boolean hexFocused = this.focus == Focus.COLOR_HEX;
-		String hexText = "#" + (hexFocused ? this.hexEdit : HsvColor.toHex(config.gemstoneComboHudColor));
+		String hexText = "#" + (hexFocused ? this.hexEdit : HsvColor.toHex(colorValue(id)));
 		drawTextBox(g, hex.x, hex.y, hex.w, hex.h, hexText, hexFocused, true);
 	}
 
@@ -1988,6 +2186,9 @@ public final class RaccoonConfigScreen extends Screen {
 		}
 		if ("gemstoneCombo".equals(id)) {
 			return this.gemstoneComboOpen;
+		}
+		if (id != null && id.startsWith("prefix")) {
+			return this.openChatPrefixes.contains(id);
 		}
 		return "levelUp".equals(id) && this.levelUpOpen;
 	}

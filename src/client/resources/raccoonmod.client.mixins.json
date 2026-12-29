@@ -3,7 +3,8 @@
 	"package": "com.raccoonmod.client.mixin",
 	"compatibilityLevel": "JAVA_25",
 	"client": [
-		"DivanCoatingParticleMixin"
+		"DivanCoatingParticleMixin",
+		"ChatPrefixRenderMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1
