@@ -352,7 +352,8 @@ public final class RaccoonConfigScreen extends Screen {
 
 	@Override
 	public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
-		if (event.button() == 0) {
+		// Minecraft 26.3 numbers mouse buttons from 1: 1 is the left button.
+		if (event.button() == 1) {
 			double x = event.x();
 			double y = event.y();
 			if (insideRow(x, y, this.aboutRowY)) {
