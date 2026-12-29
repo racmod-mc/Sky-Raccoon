@@ -129,10 +129,29 @@ public final class PriceBook {
 		}
 		// Unknown to the item list (dyes, pets…): only the Auction House can value it by name.
 		Long auction = this.auctionLowestBin.get(nameKey);
+		if (auction == null) {
+			// Pets are listed by level on the Auction House: use the level 1 lowest BIN.
+			String petKey = petBaseName(nameKey);
+			if (petKey != null) {
+				auction = this.auctionLowestBin.get("[lvl 1] " + petKey);
+			}
+		}
 		if (auction != null) {
 			return Optional.of(new ItemPrice(auction, PriceSource.AUCTION_LOWEST_BIN));
 		}
 		return Optional.empty();
+	}
+
+	/** Base pet name used by Auction House listings: "ender dragon pet" → "ender dragon". */
+	static String petBaseName(String normalizedName) {
+		if (normalizedName == null) {
+			return null;
+		}
+		String base = normalizedName;
+		if (base.endsWith(" pet")) {
+			base = base.substring(0, base.length() - 4).trim();
+		}
+		return base.isEmpty() ? null : base;
 	}
 
 	private Long bazaarFor(SkyblockItem item, String rawName) {

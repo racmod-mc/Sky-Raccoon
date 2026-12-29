@@ -19,9 +19,15 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.ResolvableProfile;
 
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
+import java.util.HashMap;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -43,8 +49,35 @@ import java.util.UUID;
  */
 public final class ItemIcons {
 	private static final String TEXTURE_URL = "http://textures.minecraft.net/texture/";
+	private static final String PET_HEADS_RESOURCE = "/assets/raccoonmod/skyblock_pets.tsv";
+	/** Lower-case pet name → player-head skin hash, from the bundled pet table. */
+	private static final Map<String, String> PET_SKINS = loadPetSkins();
 
 	private ItemIcons() {
+	}
+
+	private static Map<String, String> loadPetSkins() {
+		Map<String, String> skins = new HashMap<>();
+		try (InputStream in = ItemIcons.class.getResourceAsStream(PET_HEADS_RESOURCE)) {
+			if (in == null) {
+				return Map.of();
+			}
+			try (BufferedReader reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
+				String line;
+				while ((line = reader.readLine()) != null) {
+					if (line.isBlank() || line.charAt(0) == '#') {
+						continue;
+					}
+					String[] parts = line.split("\t");
+					if (parts.length >= 2 && !parts[0].isBlank() && !parts[1].isBlank()) {
+						skins.put(parts[0].trim().toLowerCase(Locale.ROOT), parts[1].trim());
+					}
+				}
+			}
+		} catch (IOException ignored) {
+			// Missing or unreadable table: pets fall back to the keyword icons below.
+		}
+		return Map.copyOf(skins);
 	}
 
 	/** Resolves the icon of a parsed drop. */
@@ -73,6 +106,11 @@ public final class ItemIcons {
 		if (dyeBroadcast || name.contains("dye")) {
 			item = dyeItem(name);
 		} else if (effectiveTier == DropTier.PET || isPetName(name)) {
+			ItemStack head = petHead(name);
+			if (head != null) {
+				warmUpSkin(head, minecraft);
+				return head;
+			}
 			item = petItem(name);
 		} else {
 			item = itemFor(name);
@@ -232,6 +270,26 @@ public final class ItemIcons {
 	}
 
 	// ------------------------------------------------------------------ pets
+
+	/** Renders a pet as its real player-head skin when the bundled pet table knows it. */
+	private static ItemStack petHead(String name) {
+		if (PET_SKINS.isEmpty()) {
+			return null;
+		}
+		String base = name.trim();
+		if (base.endsWith(" pet")) {
+			base = base.substring(0, base.length() - 4).trim();
+		} else if (base.startsWith("pet ")) {
+			base = base.substring(4).trim();
+		}
+		String hash = base.isEmpty() ? null : PET_SKINS.get(base);
+		if (hash == null) {
+			return null;
+		}
+		ItemStack head = new ItemStack(Items.PLAYER_HEAD);
+		head.set(DataComponents.PROFILE, profileFor(hash));
+		return head;
+	}
 
 	private static Item petItem(String name) {
 		if (name.contains("golden dragon")) {

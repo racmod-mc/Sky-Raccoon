@@ -47,6 +47,8 @@ class PricesTest {
 		auction.put("  carmine   dye ", 246_900_000L);
 		auction.put("Enchanted Book", 5_000_000L);       // fallback for unknown enchantments
 		auction.put("Broken Entry", -5L);
+		auction.put("[Lvl 1] Ender Dragon", 82_000_000L);
+		auction.put("[Lvl 100] Ender Dragon", 118_000_000L);
 		return PriceBook.of(bazaar, auction, 1_800_000_000_000L);
 	}
 
@@ -122,6 +124,20 @@ class PricesTest {
 		assertTrue(book.find(items, "").isEmpty());
 		assertTrue(book.find(items, null).isEmpty());
 		assertTrue(PriceBook.EMPTY.find(null, "Judgement Core").isEmpty());
+	}
+
+	@Test
+	void petsAreValuedWithTheLevelOneAuctionLowestBin() {
+		PriceBook book = sampleBook();
+		SkyblockItemIndex items = sampleItems();
+
+		ItemPrice withSuffix = book.find(items, "Ender Dragon Pet").orElseThrow();
+		assertEquals(82_000_000L, withSuffix.amount(), "level 1 listing wins over level 100");
+		assertEquals(PriceSource.AUCTION_LOWEST_BIN, withSuffix.source());
+
+		ItemPrice withoutSuffix = book.find(items, "Ender Dragon").orElseThrow();
+		assertEquals(82_000_000L, withoutSuffix.amount());
+		assertEquals(PriceSource.AUCTION_LOWEST_BIN, withoutSuffix.source());
 	}
 
 	@Test
