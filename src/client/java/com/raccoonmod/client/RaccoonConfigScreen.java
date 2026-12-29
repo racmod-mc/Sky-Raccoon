@@ -212,7 +212,9 @@ public final class RaccoonConfigScreen extends Screen {
 			DropTier[] tiers = DropTier.values();
 			for (int i = 0; i < tiers.length; i++) {
 				DropTier tier = tiers[i];
-				addRenderableWidget(Button.builder(Component.literal(tier.displayName()), button -> testAnimation(tier))
+				Component label = Component.literal(tier.displayName())
+						.withStyle(style -> style.withColor(tier.accentColor() & 0xFFFFFF));
+				addRenderableWidget(Button.builder(label, button -> testAnimation(tier))
 						.bounds(menuX + 2, menuY + i * TEST_ROW_HEIGHT + 1, menuW - 4, TEST_ROW_HEIGHT - 2).build());
 			}
 			addActionButtons();
