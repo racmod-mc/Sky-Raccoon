@@ -3,10 +3,12 @@ package com.raccoonmod.client;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.raccoonmod.config.RaccoonConfig;
 import com.raccoonmod.drop.DropTier;
+import com.raccoonmod.gemstone.HsvColor;
 import com.raccoonmod.prices.ItemPrice;
 import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.loader.api.ModContainer;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.client.gui.screens.ChatScreen;
@@ -56,6 +58,13 @@ public final class RaccoonConfigScreen extends Screen {
 	private static final int FIELD_HEIGHT = 14;
 	private static final int SLIDER_WIDTH = 55;
 	private static final int SLIDER_HEIGHT = 16;
+	private static final int COLOR_CARD_HEIGHT = 112;
+	private static final int PICKER_TOP = 24;
+	private static final int PICKER_DISC_SIZE = 64;
+	private static final int PICKER_BAR_W = 10;
+	private static final int PICKER_BAR_H = 64;
+	private static final int PICKER_HEX_W = 68;
+	private static final int PICKER_SWATCH = 16;
 	private static final int SEARCH_ICON_SIZE = 18;
 	private static final int POPUP_ROW_HEIGHT = 12;
 	private static final int SOUND_POPUP_ROW_HEIGHT = 11;
@@ -103,6 +112,9 @@ public final class RaccoonConfigScreen extends Screen {
 			"iii               "
 	};
 
+	private static final Identifier TEX_COLOR_WHEEL = Identifier.fromNamespaceAndPath(RaccoonModClient.MOD_ID,
+			"textures/gui/color_wheel.png");
+
 	private final RaccoonModClient mod;
 	private final String modName;
 	private final String modVersion;
@@ -128,6 +140,8 @@ public final class RaccoonConfigScreen extends Screen {
 	// state
 	private Page page = Page.ABOUT;
 	private boolean miscExpanded = false;
+	private boolean funExpanded = false;
+	private boolean gemstoneComboOpen = true;
 	private boolean valueFilterOpen = false;
 	private boolean rarityOpen = false;
 	private boolean testMenuOpen = false;
@@ -147,6 +161,14 @@ public final class RaccoonConfigScreen extends Screen {
 	private int optionsTotalHeight = 0;
 	private String draggingSlider = null;
 	private boolean draggingOptionsBar = false;
+	/** "disc", "value" or "opacity" while a color picker control is dragged. */
+	private String draggingPicker = null;
+	private float pickerHue = 0.0F;
+	private float pickerSat = 0.0F;
+	private float pickerVal = 1.0F;
+	private boolean pickerInit = false;
+	private int pickerLastRgb = -1;
+	private String hexEdit = "";
 	private Component status;
 	private int statusColor = COLOR_MUTED;
 
@@ -157,16 +179,18 @@ public final class RaccoonConfigScreen extends Screen {
 	private final String modTitle = "RaccoonMod";
 
 	/** The right panel shows exactly one page, or the placeholder when none is selected. */
-	enum Page { ABOUT, NONE, MISC, DROP_ANIMATIONS, TEST }
+	enum Page { ABOUT, NONE, MISC, DROP_ANIMATIONS, GEMSTONE_COMBO, TEST }
 
-	private enum Focus { NONE, SEARCH, MIN_VALUE, SOUND_SEARCH }
+	private enum Focus { NONE, SEARCH, MIN_VALUE, SOUND_SEARCH, COLOR_HEX }
 
-	private enum OptKind { ACCORDION, BOOL, DROPDOWN, SOUND, VALUE, SLIDER, BUTTONS, TEST }
+	private enum OptKind { ACCORDION, BOOL, DROPDOWN, SOUND, VALUE, SLIDER, BUTTONS, TEST, COLOR }
 
 	private static final int KIND_ABOUT = 0;
 	private static final int KIND_MISC = 1;
 	private static final int KIND_DROP = 2;
 	private static final int KIND_TEST = 3;
+	private static final int KIND_FUN = 4;
+	private static final int KIND_GEMSTONE = 5;
 	private static final int TEST_BUTTON_WIDTH = 100;
 
 	private static final class Opt {
@@ -249,6 +273,7 @@ public final class RaccoonConfigScreen extends Screen {
 		this.mod = mod;
 		this.page = initialPage == null ? Page.ABOUT : initialPage;
 		this.miscExpanded = miscExpanded;
+		this.funExpanded = this.page == Page.GEMSTONE_COMBO;
 		String name = "RaccoonMod";
 		String version = "dev";
 		ModContainer container = FabricLoader.getInstance().getModContainer(RaccoonModClient.MOD_ID).orElse(null);
@@ -301,6 +326,9 @@ public final class RaccoonConfigScreen extends Screen {
 		setFocus(Focus.NONE);
 		this.draggingSlider = null;
 		this.draggingOptionsBar = false;
+		this.draggingPicker = null;
+		this.hexEdit = "";
+		this.pickerInit = false;
 		layoutOptions();
 	}
 
@@ -349,6 +377,21 @@ public final class RaccoonConfigScreen extends Screen {
 		);
 	}
 
+	private List<Opt> gemstoneComboOptions() {
+		return List.of(
+				new Opt(OptKind.BOOL, "gemcombo", "Gemstone Combo",
+						"Count gemstone blocks broken in Dwarven Mines, Crystal Hollows and Mineshafts. The combo resets after 5 seconds.", CARD_HEIGHT, 0),
+				new Opt(OptKind.BOOL, "gemsplash", "Splash Text",
+						"Show a Good, Great, Wow, Awesome, Amazing or Perfect splash on Pristine drops.", CARD_HEIGHT, 0),
+				new Opt(OptKind.COLOR, "gemcolor", "Color",
+						"HUD color. Click the square for Chroma.", COLOR_CARD_HEIGHT, 0),
+				new Opt(OptKind.SLIDER, "gemsize", "HUD Size",
+						"Size of the Gemstone Combo HUD, from 0.5x to 2.5x.", CARD_HEIGHT, 0),
+				new Opt(OptKind.TEST, "testGemstone", "Gemstone Test",
+						"Play a test Gemstone Combo and a Pristine splash.", CARD_HEIGHT, 0)
+		);
+	}
+
 	private List<Opt> actionOptions() {
 		return List.of(
 				new Opt(OptKind.BUTTONS, "actions", "Actions",
@@ -374,8 +417,11 @@ public final class RaccoonConfigScreen extends Screen {
 		all.addAll(actionOptions());
 		all.addAll(testOptions());
 		all.addAll(levelUpOptions());
+		all.addAll(gemstoneComboOptions());
 		all.add(new Opt(OptKind.ACCORDION, "levelUp", "Level Up",
 				"SkyBlock level up animation and sound.", ACCORDION_HEIGHT, 0));
+		all.add(new Opt(OptKind.ACCORDION, "gemstoneCombo", "Gemstone Combo",
+				"Gemstone mining combo HUD, color, size and Pristine splash text.", ACCORDION_HEIGHT, 0));
 		return all;
 	}
 
@@ -395,6 +441,16 @@ public final class RaccoonConfigScreen extends Screen {
 			defs.add(new Opt(OptKind.ACCORDION, "levelUp", "Level Up", null, ACCORDION_HEIGHT, 0));
 			if (this.levelUpOpen) {
 				for (Opt opt : levelUpOptions()) {
+					opt.depth = 1;
+					defs.add(opt);
+				}
+			}
+			return defs;
+		}
+		if (this.page == Page.GEMSTONE_COMBO) {
+			defs.add(new Opt(OptKind.ACCORDION, "gemstoneCombo", "Gemstone Combo", null, ACCORDION_HEIGHT, 0));
+			if (this.gemstoneComboOpen) {
+				for (Opt opt : gemstoneComboOptions()) {
 					opt.depth = 1;
 					defs.add(opt);
 				}
@@ -484,6 +540,8 @@ public final class RaccoonConfigScreen extends Screen {
 			case "crops" -> config.includeCrops;
 			case "value" -> config.filterByValue;
 			case "levelup" -> config.levelUpAnimation;
+			case "gemcombo" -> config.gemstoneCombo;
+			case "gemsplash" -> config.gemstoneSplash;
 			default -> false;
 		};
 	}
@@ -497,6 +555,8 @@ public final class RaccoonConfigScreen extends Screen {
 			case "crops" -> config.includeCrops = !config.includeCrops;
 			case "value" -> config.filterByValue = !config.filterByValue;
 			case "levelup" -> config.levelUpAnimation = !config.levelUpAnimation;
+			case "gemcombo" -> config.gemstoneCombo = !config.gemstoneCombo;
+			case "gemsplash" -> config.gemstoneSplash = !config.gemstoneSplash;
 			default -> {
 				return;
 			}
@@ -509,6 +569,13 @@ public final class RaccoonConfigScreen extends Screen {
 		int y = this.windowY + 70;
 		rows.add(new CatRow(KIND_ABOUT, "About", 0, this.page == Page.ABOUT, false, false, y));
 		y += CATEGORY_ROW_HEIGHT;
+		rows.add(new CatRow(KIND_FUN, "Fun", 1, false, true, this.funExpanded, y));
+		y += CATEGORY_ROW_HEIGHT;
+		if (this.funExpanded) {
+			rows.add(new CatRow(KIND_GEMSTONE, "Gemstone Combo", 2, this.page == Page.GEMSTONE_COMBO,
+					false, false, y));
+			y += CATEGORY_ROW_HEIGHT;
+		}
 		rows.add(new CatRow(KIND_MISC, "Miscellaneous", 1, this.page == Page.MISC, true, this.miscExpanded, y));
 		y += CATEGORY_ROW_HEIGHT;
 		if (this.miscExpanded) {
@@ -528,6 +595,11 @@ public final class RaccoonConfigScreen extends Screen {
 			case ABOUT -> "Information about RaccoonMod.";
 			case MISC -> "Other RaccoonMod settings.";
 			case DROP_ANIMATIONS -> "Choose which drops trigger the animation.";
+			case GEMSTONE_COMBO -> {
+				String area = this.mod.gemstoneManager() == null ? "" : this.mod.gemstoneManager().area();
+				yield "Gemstone combo and Pristine splash. Use /rm edit to move and resize the HUD. Area: "
+						+ (area.isEmpty() ? "not detected" : area);
+			}
 			case TEST -> "Play a test for each feature.";
 			case NONE -> "Pick a subcategory on the left.";
 		};
@@ -559,6 +631,23 @@ public final class RaccoonConfigScreen extends Screen {
 		} else if (kind == KIND_DROP) {
 			this.page = Page.DROP_ANIMATIONS;
 			this.miscExpanded = true;
+			this.optionsScroll = 0;
+		} else if (kind == KIND_FUN) {
+			if (arrowClick) {
+				this.funExpanded = !this.funExpanded;
+				if (!this.funExpanded && this.page == Page.GEMSTONE_COMBO) {
+					this.page = Page.NONE;
+				}
+			} else {
+				this.funExpanded = true;
+				if (this.page != Page.GEMSTONE_COMBO) {
+					this.page = Page.GEMSTONE_COMBO;
+				}
+			}
+			this.optionsScroll = 0;
+		} else if (kind == KIND_GEMSTONE) {
+			this.page = Page.GEMSTONE_COMBO;
+			this.funExpanded = true;
 			this.optionsScroll = 0;
 		} else if (kind == KIND_TEST) {
 			this.page = Page.TEST;
@@ -594,21 +683,51 @@ public final class RaccoonConfigScreen extends Screen {
 	}
 
 	private float sliderValue(String id) {
-		return "levelupvolume".equals(id) ? this.mod.config().levelUpVolume : this.mod.config().volume;
+		RaccoonConfig config = this.mod.config();
+		return switch (id) {
+			case "levelupvolume" -> config.levelUpVolume;
+			case "gemsize" -> (config.gemstoneComboHudScale - RaccoonConfig.MIN_GEMSTONE_HUD_SCALE)
+					/ (RaccoonConfig.MAX_GEMSTONE_HUD_SCALE - RaccoonConfig.MIN_GEMSTONE_HUD_SCALE);
+			default -> config.volume;
+		};
+	}
+
+	private String sliderDisplayText(String id) {
+		RaccoonConfig config = this.mod.config();
+		return switch (id) {
+			case "gemsize" -> String.format(Locale.ROOT, "%.2fx", config.gemstoneComboHudScale);
+			default -> Math.round(sliderValue(id) * 100.0F) + "%";
+		};
 	}
 
 	private void setVolumeFromMouse(String id, double mouseX, int sliderX) {
 		float value = (float) ((mouseX - sliderX) / (double) SLIDER_WIDTH);
 		value = Math.max(0.0F, Math.min(1.0F, value));
-		value = Math.round(value * 100.0F) / 100.0F;
-		if ("levelupvolume".equals(id)) {
-			if (Math.abs(value - this.mod.config().levelUpVolume) > 0.0001F) {
-				this.mod.config().levelUpVolume = value;
-				saveNow();
+		RaccoonConfig config = this.mod.config();
+	switch (id) {
+			case "levelupvolume" -> {
+				float v = Math.round(value * 100.0F) / 100.0F;
+				if (Math.abs(v - config.levelUpVolume) > 0.0001F) {
+					config.levelUpVolume = v;
+					saveNow();
+				}
 			}
-		} else if (Math.abs(value - this.mod.config().volume) > 0.0001F) {
-			this.mod.config().volume = value;
-			saveNow();
+			case "gemsize" -> {
+				float scale = RaccoonConfig.MIN_GEMSTONE_HUD_SCALE
+						+ value * (RaccoonConfig.MAX_GEMSTONE_HUD_SCALE - RaccoonConfig.MIN_GEMSTONE_HUD_SCALE);
+				scale = Math.round(scale * 100.0F) / 100.0F;
+				if (Math.abs(scale - config.gemstoneComboHudScale) > 0.0001F) {
+					config.gemstoneComboHudScale = scale;
+					saveNow();
+				}
+			}
+			default -> {
+				float v = Math.round(value * 100.0F) / 100.0F;
+				if (Math.abs(v - config.volume) > 0.0001F) {
+					config.volume = v;
+					saveNow();
+				}
+			}
 		}
 	}
 
@@ -670,6 +789,14 @@ public final class RaccoonConfigScreen extends Screen {
 			case "testLevelUpSound", "levelupsoundtest" -> {
 				this.mod.levelUpManager().playPreview();
 				setStatus("Playing Level Up sound: " + this.mod.config().levelUpSound, COLOR_AQUA);
+			}
+			case "testGemstone" -> {
+				this.mod.playGemstoneTestAndReopen(this.page, this.miscExpanded);
+				this.minecraft.gui.setScreen(null);
+				if (this.minecraft.gui.screen() instanceof ChatScreen) {
+					// setScreen(null) can hand the chat screen back in 26.3; close it so the test is visible.
+					this.minecraft.gui.setScreen(null);
+				}
 			}
 			default -> {
 			}
@@ -1011,6 +1138,8 @@ public final class RaccoonConfigScreen extends Screen {
 							this.valueFilterOpen = !this.valueFilterOpen;
 						} else if ("levelUp".equals(placed.opt.id)) {
 							this.levelUpOpen = !this.levelUpOpen;
+						} else if ("gemstoneCombo".equals(placed.opt.id)) {
+							this.gemstoneComboOpen = !this.gemstoneComboOpen;
 						}
 						layoutOptions();
 						return true;
@@ -1041,6 +1170,10 @@ public final class RaccoonConfigScreen extends Screen {
 							setVolumeFromMouse(placed.opt.id, mx, sx);
 						}
 						setFocus(Focus.NONE);
+						return true;
+					}
+					case COLOR -> {
+						handlePickerClick(placed, mx, my);
 						return true;
 					}
 					case TEST -> {
@@ -1085,6 +1218,10 @@ public final class RaccoonConfigScreen extends Screen {
 	@Override
 	public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
 		if (event.button() == 1) {
+			if (this.draggingPicker != null) {
+				updatePickerFromMouse(this.draggingPicker, event.x(), event.y());
+				return true;
+			}
 			if (this.draggingSlider != null) {
 				PlacedOpt placed = placedOption(this.draggingSlider);
 				if (placed != null) {
@@ -1102,7 +1239,12 @@ public final class RaccoonConfigScreen extends Screen {
 
 	@Override
 	public boolean mouseReleased(MouseButtonEvent event) {
-		boolean wasDragging = this.draggingSlider != null || this.draggingOptionsBar;
+		boolean wasDragging = this.draggingSlider != null || this.draggingOptionsBar
+				|| this.draggingPicker != null;
+		if (this.draggingPicker != null) {
+			this.draggingPicker = null;
+			saveNow();
+		}
 		this.draggingSlider = null;
 		this.draggingOptionsBar = false;
 		return wasDragging || super.mouseReleased(event);
@@ -1140,6 +1282,9 @@ public final class RaccoonConfigScreen extends Screen {
 					|| event.key() == InputConstants.KEY_NUMPADENTER) {
 				if (this.focus == Focus.SOUND_SEARCH) {
 					closeSoundPopup();
+				} else if (this.focus == Focus.COLOR_HEX) {
+					this.hexEdit = "";
+					setFocus(Focus.NONE);
 				} else {
 					setFocus(Focus.NONE);
 				}
@@ -1160,6 +1305,11 @@ public final class RaccoonConfigScreen extends Screen {
 					if (!this.soundSearch.isEmpty()) {
 						this.soundSearch = this.soundSearch.substring(0, this.soundSearch.length() - 1);
 						refreshSoundResults();
+					}
+				} else if (this.focus == Focus.COLOR_HEX) {
+					if (!this.hexEdit.isEmpty()) {
+						this.hexEdit = this.hexEdit.substring(0, this.hexEdit.length() - 1);
+						applyHexEditIfComplete();
 					}
 				}
 				return true;
@@ -1206,6 +1356,11 @@ public final class RaccoonConfigScreen extends Screen {
 					if (!Character.isISOControl(c) && this.soundSearch.length() < 40) {
 						this.soundSearch += c;
 						refreshSoundResults();
+					}
+				} else if (this.focus == Focus.COLOR_HEX) {
+					if (isHexChar(c) && this.hexEdit.length() < 6) {
+						this.hexEdit += Character.toUpperCase(c);
+						applyHexEditIfComplete();
 					}
 				}
 			}
@@ -1304,7 +1459,8 @@ public final class RaccoonConfigScreen extends Screen {
 			}
 		} else if (this.page == Page.ABOUT) {
 			drawAboutPage(g);
-		} else if (this.page == Page.DROP_ANIMATIONS || this.page == Page.MISC || this.page == Page.TEST) {
+		} else if (this.page == Page.DROP_ANIMATIONS || this.page == Page.MISC || this.page == Page.GEMSTONE_COMBO
+				|| this.page == Page.TEST) {
 			drawPlacedOptions(g, mouseX, mouseY);
 		} else {
 			drawPlaceholder(g, "Choose a subcategory", "Select a subcategory on the left to view its settings.");
@@ -1338,7 +1494,7 @@ public final class RaccoonConfigScreen extends Screen {
 		}
 		for (CatRow row : rows) {
 			int color = row.selected ? COLOR_CATEGORY_SELECTED
-					: (row.kind == KIND_DROP ? COLOR_SUBCATEGORY : COLOR_CATEGORY);
+					: (row.kind == KIND_DROP || row.kind == KIND_GEMSTONE ? COLOR_SUBCATEGORY : COLOR_CATEGORY);
 			float anchorX = this.windowX + (this.leftPanelWidth + 20 + Math.max(0, row.indent - 1) * 10) / 2F;
 			int textWidth = this.font.width(row.label);
 			g.pose().pushMatrix();
@@ -1447,7 +1603,7 @@ public final class RaccoonConfigScreen extends Screen {
 		drawCenteredScaledMaxWidth(g, opt.title, placed.x + placed.w / 6F, placed.y + 5,
 				COLOR_OPTION_NAME, Math.max(20, placed.w / 3 - 10), true);
 		drawDescription(g, opt.description, placed.x + 5 + placed.w / 3, placed.y + 5,
-				placed.w * 2 / 3, placed.h - 5);
+				placed.w * 2 / 3, opt.kind == OptKind.COLOR ? 22 : placed.h - 5);
 		if (opt.kind == OptKind.TEST) {
 			Rect button = testButtonRect(placed);
 			drawButton(g, button.x, button.y, button.w, button.h, "Test", button.contains(mouseX, mouseY),
@@ -1490,16 +1646,290 @@ public final class RaccoonConfigScreen extends Screen {
 				int fy = sy + 1;
 				g.fill(fx, fy, fx + 24, fy + FIELD_HEIGHT, 0xFFFFFFFF);
 				g.fill(fx + 1, fy + 1, fx + 23, fy + FIELD_HEIGHT - 1, 0xFF000000);
-				drawCenteredScaledMaxWidth(g, Math.round(value * 100.0F) + "%",
+				drawCenteredScaledMaxWidth(g, sliderDisplayText(opt.id),
 						fx + 12F, fy + 3, COLOR_OPTION_NAME, 20, true);
+			}
+			case COLOR -> drawColorPicker(g, placed, mouseX, mouseY);
+			default -> {
+			}
+		}
+	}
+
+	// ------------------------------------------------------------------ color picker
+
+	private Rect pickerDiscRect(PlacedOpt placed) {
+		return new Rect(placed.x + 10, placed.y + PICKER_TOP, PICKER_DISC_SIZE, PICKER_DISC_SIZE);
+	}
+
+	private Rect pickerBarRect(PlacedOpt placed, boolean opacity) {
+		int barX = placed.x + 10 + PICKER_DISC_SIZE + 10 + (opacity ? PICKER_BAR_W + 10 : 0);
+		return new Rect(barX, placed.y + PICKER_TOP, PICKER_BAR_W, PICKER_BAR_H);
+	}
+
+	private Rect pickerSwatchRect(PlacedOpt placed) {
+		int swatchX = placed.x + 10 + PICKER_DISC_SIZE + 10 + PICKER_BAR_W + 10 + PICKER_BAR_W + 10;
+		return new Rect(swatchX, placed.y + PICKER_TOP + (PICKER_BAR_H - PICKER_SWATCH) / 2, PICKER_SWATCH,
+				PICKER_SWATCH);
+	}
+
+	private Rect pickerHexRect(PlacedOpt placed) {
+		return new Rect(placed.x + 10, placed.y + PICKER_TOP + PICKER_DISC_SIZE + 4, PICKER_HEX_W, FIELD_HEIGHT);
+	}
+
+	/** Keeps the picker HSV values in sync with the config color when it changes elsewhere. */
+	private void syncPicker() {
+		int rgb = this.mod.config().gemstoneComboHudColor & 0xFFFFFF;
+		if (!this.pickerInit || rgb != this.pickerLastRgb) {
+			float[] hsv = HsvColor.fromRgb(rgb);
+			this.pickerHue = hsv[0];
+			this.pickerSat = hsv[1];
+			this.pickerVal = hsv[2];
+			this.pickerLastRgb = rgb;
+			this.pickerInit = true;
+		}
+	}
+
+	private void applyPicker() {
+		int rgb = HsvColor.toRgb(this.pickerHue, this.pickerSat, this.pickerVal);
+		RaccoonConfig config = this.mod.config();
+		this.pickerLastRgb = rgb;
+		if (rgb != (config.gemstoneComboHudColor & 0xFFFFFF)) {
+			config.gemstoneComboHudColor = rgb;
+			saveNow();
+		}
+	}
+
+	private void handlePickerClick(PlacedOpt placed, double mx, double my) {
+		syncPicker();
+		RaccoonConfig config = this.mod.config();
+		if (pickerSwatchRect(placed).contains(mx, my)) {
+			config.gemstoneComboHudChroma = !config.gemstoneComboHudChroma;
+			saveNow();
+			setStatus("Chroma: " + (config.gemstoneComboHudChroma ? "ON" : "OFF"), COLOR_AQUA);
+			setFocus(Focus.NONE);
+			return;
+		}
+		if (pickerHexRect(placed).contains(mx, my)) {
+			this.hexEdit = HsvColor.toHex(config.gemstoneComboHudColor);
+			setFocus(Focus.COLOR_HEX);
+			this.draggingPicker = null;
+			return;
+		}
+		Rect disc = pickerDiscRect(placed);
+		double dx = mx - (disc.x + disc.w / 2.0);
+		double dy = my - (disc.y + disc.h / 2.0);
+		if (Math.hypot(dx, dy) <= disc.w / 2.0 + 1.0) {
+			setFocus(Focus.NONE);
+			this.draggingPicker = "disc";
+			updatePickerFromMouse("disc", mx, my);
+			return;
+		}
+		Rect valueBar = pickerBarRect(placed, false);
+		if (inside(mx, my, valueBar.x - 2, valueBar.y - 2, valueBar.w + 4, valueBar.h + 4)) {
+			setFocus(Focus.NONE);
+			this.draggingPicker = "value";
+			updatePickerFromMouse("value", mx, my);
+			return;
+		}
+		Rect opacityBar = pickerBarRect(placed, true);
+		if (inside(mx, my, opacityBar.x - 2, opacityBar.y - 2, opacityBar.w + 4, opacityBar.h + 4)) {
+			setFocus(Focus.NONE);
+			this.draggingPicker = "opacity";
+			updatePickerFromMouse("opacity", mx, my);
+			return;
+		}
+		setFocus(Focus.NONE);
+		this.draggingPicker = null;
+	}
+
+	private void updatePickerFromMouse(String kind, double mx, double my) {
+		PlacedOpt placed = placedOption("gemcolor");
+		if (placed == null) {
+			return;
+		}
+		syncPicker();
+		RaccoonConfig config = this.mod.config();
+		switch (kind) {
+			case "disc" -> {
+				Rect disc = pickerDiscRect(placed);
+				float cx = disc.x + disc.w / 2.0F;
+				float cy = disc.y + disc.h / 2.0F;
+				float dx = (float) mx - cx;
+				float dy = (float) my - cy;
+				float distance = (float) Math.sqrt(dx * dx + dy * dy);
+				this.pickerHue = (float) ((Math.atan2(dy, dx) / (Math.PI * 2.0) + 1.0) % 1.0);
+				this.pickerSat = Math.max(0.0F, Math.min(1.0F, distance / (disc.w / 2.0F)));
+				applyPicker();
+			}
+			case "value" -> {
+				Rect bar = pickerBarRect(placed, false);
+				float t = (float) ((my - bar.y) / (double) Math.max(1, bar.h - 1));
+				float value = 1.0F - Math.max(0.0F, Math.min(1.0F, t));
+				this.pickerVal = Math.round(value * 100.0F) / 100.0F;
+				applyPicker();
+			}
+			case "opacity" -> {
+				Rect bar = pickerBarRect(placed, true);
+				float t = (float) ((my - bar.y) / (double) Math.max(1, bar.h - 1));
+				float opacity = 1.0F - Math.max(0.0F, Math.min(1.0F, t));
+				opacity = Math.round(opacity * 100.0F) / 100.0F;
+				if (Math.abs(opacity - config.gemstoneComboHudOpacity) > 0.0001F) {
+					config.gemstoneComboHudOpacity = opacity;
+					saveNow();
+				}
 			}
 			default -> {
 			}
 		}
 	}
 
+	private static boolean isHexChar(char c) {
+		return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+	}
+
+	private void applyHexEditIfComplete() {
+		if (this.hexEdit.length() != 6) {
+			return;
+		}
+		int rgb;
+		try {
+			rgb = Integer.parseInt(this.hexEdit, 16) & 0xFFFFFF;
+		} catch (NumberFormatException e) {
+			return;
+		}
+		RaccoonConfig config = this.mod.config();
+		if (rgb != (config.gemstoneComboHudColor & 0xFFFFFF)) {
+			config.gemstoneComboHudColor = rgb;
+			saveNow();
+		}
+		this.pickerInit = false;
+	}
+
+	private void drawColorPicker(GuiGraphicsExtractor g, PlacedOpt placed, int mouseX, int mouseY) {
+		syncPicker();
+		RaccoonConfig config = this.mod.config();
+		int top = placed.y + PICKER_TOP;
+		Rect disc = pickerDiscRect(placed);
+		g.blit(RenderPipelines.GUI_TEXTURED, TEX_COLOR_WHEEL, disc.x, disc.y, 0.0F, 0.0F,
+				PICKER_DISC_SIZE, PICKER_DISC_SIZE, PICKER_DISC_SIZE, PICKER_DISC_SIZE, 0xFFFFFFFF);
+		float angle = this.pickerHue * (float) (Math.PI * 2.0);
+		float radius = PICKER_DISC_SIZE / 2.0F;
+		int sx = Math.round(disc.x + radius + (float) Math.cos(angle) * this.pickerSat * radius);
+		int sy = Math.round(disc.y + radius + (float) Math.sin(angle) * this.pickerSat * radius);
+		fillPixelCircle(g, sx, sy, 4.0F, 0xFF101014);
+		fillPixelCircle(g, sx, sy, 2.6F, 0xFFFFFFFF);
+
+		Rect valueBar = pickerBarRect(placed, false);
+		fillRoundedRect(g, valueBar.x - 1, valueBar.y - 1, valueBar.w + 2, valueBar.h + 2, 4, 0xFF101014);
+		drawValueBar(g, valueBar);
+		Rect opacityBar = pickerBarRect(placed, true);
+		fillRoundedRect(g, opacityBar.x - 1, opacityBar.y - 1, opacityBar.w + 2, opacityBar.h + 2, 4, 0xFF101014);
+		drawOpacityBar(g, opacityBar);
+
+		// Small square: current color preview and Chroma toggle.
+		Rect swatch = pickerSwatchRect(placed);
+		boolean chroma = config.gemstoneComboHudChroma;
+		boolean hovered = swatch.contains(mouseX, mouseY);
+		int frame = chroma ? COLOR_AQUA : (hovered ? 0xFFE0E0E0 : 0xFF101014);
+		fillRoundedRect(g, swatch.x - 1, swatch.y - 1, swatch.w + 2, swatch.h + 2, 4, frame);
+		int swatchColor;
+		if (chroma) {
+			float hue = (float) ((System.nanoTime() / 1_000_000_000.0 * 0.25) % 1.0);
+			swatchColor = 0xFF000000 | HsvColor.toRgb(hue, 0.72F, 1.0F);
+		} else {
+			swatchColor = 0xFF000000 | (config.gemstoneComboHudColor & 0xFFFFFF);
+		}
+		fillRoundedRect(g, swatch.x, swatch.y, swatch.w, swatch.h, 3, swatchColor);
+
+		int numberY = top + PICKER_BAR_H + 3;
+		drawCenteredSmall(g, Integer.toString(Math.round(this.pickerVal * 100.0F)),
+				valueBar.x + valueBar.w / 2.0F, numberY, COLOR_GRAY);
+		drawCenteredSmall(g, Integer.toString(Math.round(config.gemstoneComboHudOpacity * 100.0F)),
+				opacityBar.x + opacityBar.w / 2.0F, numberY, COLOR_GRAY);
+
+		Rect hex = pickerHexRect(placed);
+		boolean hexFocused = this.focus == Focus.COLOR_HEX;
+		String hexText = "#" + (hexFocused ? this.hexEdit : HsvColor.toHex(config.gemstoneComboHudColor));
+		drawTextBox(g, hex.x, hex.y, hex.w, hex.h, hexText, hexFocused, true);
+	}
+
+	private void drawCenteredSmall(GuiGraphicsExtractor g, String text, float centerX, int y, int color) {
+		g.text(this.font, text, Math.round(centerX - this.font.width(text) / 2.0F), y, color, false);
+	}
+
+	private void drawValueBar(GuiGraphicsExtractor g, Rect bar) {
+		for (int row = 0; row < bar.h; row++) {
+			int inset = roundedInset(row, bar.h, 3);
+			float t = bar.h <= 1 ? 0.0F : row / (float) (bar.h - 1);
+			int gray = Math.round((1.0F - t) * 255.0F);
+			g.fill(bar.x + inset, bar.y + row, bar.x + bar.w - inset, bar.y + row + 1,
+					0xFF000000 | gray << 16 | gray << 8 | gray);
+		}
+	}
+
+	private void drawOpacityBar(GuiGraphicsExtractor g, Rect bar) {
+		int cell = 4;
+		for (int row = 0; row < bar.h; row++) {
+			int inset = roundedInset(row, bar.h, 3);
+			int x0 = bar.x + inset;
+			int x1 = bar.x + bar.w - inset;
+			if (x1 <= x0) {
+				continue;
+			}
+			for (int x = x0; x < x1; x += cell) {
+				int col = (x - bar.x) / cell;
+				int rowCell = row / cell;
+				int shade = ((col + rowCell) & 1) == 0 ? 0xFFB8B8B8 : 0xFF6E6E6E;
+				int end = Math.min(x1, bar.x + (col + 1) * cell);
+				g.fill(x, bar.y + row, end, bar.y + row + 1, shade);
+			}
+			float t = bar.h <= 1 ? 0.0F : row / (float) (bar.h - 1);
+			int alpha = Math.round((1.0F - t) * 255.0F);
+			g.fill(x0, bar.y + row, x1, bar.y + row + 1, alpha << 24 | 0xFFFFFF);
+		}
+	}
+
+	private static int roundedInset(int row, int height, int radius) {
+		int r = Math.max(0, Math.min(radius, height / 2));
+		int d = Math.min(row, height - 1 - row);
+		if (d >= r || r == 0) {
+			return 0;
+		}
+		float dy = r - d - 0.5F;
+		float span = (float) Math.sqrt(Math.max(0.0F, (float) r * r - dy * dy));
+		return Math.max(0, r - Math.round(span));
+	}
+
+	private void fillRoundedRect(GuiGraphicsExtractor g, int x, int y, int w, int h, int radius, int color) {
+		int r = Math.max(0, Math.min(radius, Math.min(w, h) / 2));
+		for (int row = 0; row < h; row++) {
+			int inset = roundedInset(row, h, r);
+			if (inset * 2 >= w) {
+				continue;
+			}
+			g.fill(x + inset, y + row, x + w - inset, y + row + 1, color);
+		}
+	}
+
+	private void fillPixelCircle(GuiGraphicsExtractor g, int cx, int cy, float radius, int color) {
+		int r = (int) Math.ceil(radius);
+		for (int dy = -r; dy <= r; dy++) {
+			for (int dx = -r; dx <= r; dx++) {
+				if (dx * dx + dy * dy <= radius * radius) {
+					g.fill(cx + dx, cy + dy, cx + dx + 1, cy + dy + 1, color);
+				}
+			}
+		}
+	}
+
 	private boolean isAccordionOpen(String id) {
-		return "valueFilter".equals(id) ? this.valueFilterOpen : "levelUp".equals(id) && this.levelUpOpen;
+		if ("valueFilter".equals(id)) {
+			return this.valueFilterOpen;
+		}
+		if ("gemstoneCombo".equals(id)) {
+			return this.gemstoneComboOpen;
+		}
+		return "levelUp".equals(id) && this.levelUpOpen;
 	}
 
 	/** Advances the toggle animation of one switch over {@link #SWITCH_ANIMATION_MS} and returns its position (0..1). */

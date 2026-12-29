@@ -76,6 +76,35 @@ public final class RaccoonConfig {
 	/** Sound volume of the Level Up sound, 0.0 (mute) to 1.0. */
 	public float levelUpVolume = 1.0F;
 
+	/** Smallest allowed Gemstone Combo HUD size. */
+	public static final float MIN_GEMSTONE_HUD_SCALE = 0.5F;
+	/** Largest allowed Gemstone Combo HUD size. */
+	public static final float MAX_GEMSTONE_HUD_SCALE = 2.5F;
+
+	/** Count gemstone blocks broken in Dwarven Mines, Crystal Hollows and Mineshafts in a combo. */
+	public boolean gemstoneCombo = true;
+
+	/** Show the Pristine splash text (Good! ... Perfect!) based on the Flawed Gemstones dropped. */
+	public boolean gemstoneSplash = true;
+
+	/** Center X of the Gemstone Combo HUD as a fraction of the screen width (0.0 to 1.0). */
+	public float gemstoneComboHudX = 0.5F;
+
+	/** Center Y of the Gemstone Combo HUD as a fraction of the screen height (0.0 to 1.0). */
+	public float gemstoneComboHudY = 0.30F;
+
+	/** Size multiplier of the Gemstone Combo HUD, from {@link #MIN_GEMSTONE_HUD_SCALE} to {@link #MAX_GEMSTONE_HUD_SCALE}. */
+	public float gemstoneComboHudScale = 1.0F;
+
+	/** RGB colour (no alpha) of the Gemstone Combo HUD. */
+	public int gemstoneComboHudColor = 0x55FFFF;
+
+	/** Opacity of the Gemstone Combo HUD, 0.0 (invisible) to 1.0 (opaque). */
+	public float gemstoneComboHudOpacity = 1.0F;
+
+	/** When true the Gemstone Combo HUD cycles through a rainbow instead of using {@link #gemstoneComboHudColor}. */
+	public boolean gemstoneComboHudChroma = false;
+
 	/** A fresh default configuration. */
 	public RaccoonConfig() {
 	}
@@ -161,6 +190,23 @@ public final class RaccoonConfig {
 		if (levelUpSound == null || !levelUpSound.matches("[a-z0-9_.-]+:[a-z0-9_./-]+")) {
 			levelUpSound = DEFAULT_LEVEL_UP_SOUND;
 		}
+		if (Float.isNaN(gemstoneComboHudX)) {
+			gemstoneComboHudX = 0.5F;
+		}
+		gemstoneComboHudX = Math.max(0.02F, Math.min(0.98F, gemstoneComboHudX));
+		if (Float.isNaN(gemstoneComboHudY)) {
+			gemstoneComboHudY = 0.30F;
+		}
+		gemstoneComboHudY = Math.max(0.02F, Math.min(0.98F, gemstoneComboHudY));
+		if (Float.isNaN(gemstoneComboHudScale)) {
+			gemstoneComboHudScale = 1.0F;
+		}
+		gemstoneComboHudScale = Math.max(MIN_GEMSTONE_HUD_SCALE, Math.min(MAX_GEMSTONE_HUD_SCALE, gemstoneComboHudScale));
+		gemstoneComboHudColor &= 0xFFFFFF;
+		if (Float.isNaN(gemstoneComboHudOpacity)) {
+			gemstoneComboHudOpacity = 1.0F;
+		}
+		gemstoneComboHudOpacity = Math.max(0.0F, Math.min(1.0F, gemstoneComboHudOpacity));
 	}
 
 	/**
