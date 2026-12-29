@@ -24,9 +24,12 @@ import java.util.function.Consumer;
  * bordered settings panel on the right with a placeholder until a submenu is chosen.
  *
  * <p>The sidebar lists two categories: About (selected by default, shows the mod name and its
- * version) and Miscellaneous, with the Drop Animations submenu. Clicking Miscellaneous collapses
- * or expands it; clicking Drop Animations opens or closes its settings page. {@code Esc} (or the
- * Done button) closes the whole screen.</p>
+ * version) and Miscellaneous, collapsed at first, with the Drop Animations submenu. Clicking
+ * Miscellaneous collapses or expands it; clicking Drop Animations opens or closes its settings
+ * page. {@code Esc} (or the Done button) closes the whole screen.</p>
+ *
+ * <p>The whole interface takes about 70% of the window and is centered, instead of filling the
+ * screen. The title and the Categories heading are fuchsia, the About entry is pale pink.</p>
  *
  * <p>The layout adapts to the GUI size: on tall windows the eight settings are a single column
  * (label on the left, widget on the right); on short windows (for example 427x240 at GUI scale 2)
@@ -49,7 +52,8 @@ public final class RaccoonConfigScreen extends Screen {
 	private static final int COLOR_TEXT = 0xFFFFFFFF;
 	private static final int COLOR_MUTED = 0xFFA8A8A8;
 	private static final int COLOR_GRAY = 0xFF888888;
-	private static final int COLOR_PURPLE = 0xFFAA44FF;
+	private static final int COLOR_FUCHSIA = 0xFFFF00FF;
+	private static final int COLOR_PALE_PINK = 0xFFFFB6C1;
 	private static final int COLOR_AQUA = 0xFF55FFFF;
 	private static final int COLOR_GOLD = 0xFFFFD700;
 	private static final int COLOR_GREEN = 0xFF55FF55;
@@ -99,8 +103,8 @@ public final class RaccoonConfigScreen extends Screen {
 	/** The right panel shows exactly one page, or the placeholder when none is selected. */
 	private enum Page { ABOUT, NONE, DROP_ANIMATIONS }
 
-	/** The Miscellaneous category is expanded in the sidebar. */
-	private boolean miscExpanded = true;
+	/** The Miscellaneous category is collapsed when the screen opens. */
+	private boolean miscExpanded = false;
 	/** The page shown on the right; About is selected when the screen opens. */
 	private Page page = Page.ABOUT;
 
@@ -127,12 +131,17 @@ public final class RaccoonConfigScreen extends Screen {
 	protected void init() {
 		RaccoonConfig config = this.mod.config();
 
-		this.leftWidth = Math.min(200, Math.max(140, this.width / 4));
-		this.leftX = 12;
+		// The whole interface takes about 70% of the window, centered.
+		int contentWidth = Math.max(240, Math.round(this.width * 0.70F));
+		int contentHeight = Math.max(160, Math.round(this.height * 0.70F));
+		int contentX = (this.width - contentWidth) / 2;
+		int contentY = (this.height - contentHeight) / 2;
+		this.leftWidth = Math.min(200, Math.max(120, contentWidth / 4));
+		this.leftX = contentX;
 		this.rightX = this.leftX + this.leftWidth + 10;
-		this.rightWidth = Math.max(120, this.width - this.rightX - 12);
-		this.panelTop = 30;
-		this.panelBottom = Math.max(this.panelTop + 60, this.height - 30);
+		this.rightWidth = Math.max(120, contentX + contentWidth - this.rightX);
+		this.panelTop = contentY;
+		this.panelBottom = contentY + contentHeight;
 		this.aboutRowY = this.panelTop + 26;
 		this.miscRowY = this.aboutRowY + CATEGORY_ROW_HEIGHT;
 		this.dropRowY = this.miscExpanded ? this.miscRowY + CATEGORY_ROW_HEIGHT : -1;
@@ -350,6 +359,9 @@ public final class RaccoonConfigScreen extends Screen {
 			}
 			if (insideRow(x, y, this.miscRowY)) {
 				this.miscExpanded = !this.miscExpanded;
+				if (!this.miscExpanded && this.page == Page.DROP_ANIMATIONS) {
+					this.page = Page.NONE;
+				}
 				rebuildWidgets();
 				return true;
 			}
@@ -373,20 +385,19 @@ public final class RaccoonConfigScreen extends Screen {
 	public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
 		// Solid dark background, like the classic Skyblocker / MoulConfig settings screen.
 		g.fill(0, 0, this.width, this.height, COLOR_SCREEN_BG);
-		g.centeredText(this.font, this.title, this.width / 2, 12, COLOR_TEXT);
+		g.centeredText(this.font, this.title, this.width / 2, Math.max(2, this.panelTop - 12), COLOR_FUCHSIA);
 
 		// --- left panel: Categories with expandable submenu ---
 		drawPanel(g, this.leftX, this.panelTop, this.leftWidth, this.panelBottom - this.panelTop);
 		int leftCenter = this.leftX + this.leftWidth / 2;
-		g.centeredText(this.font, "Categories", leftCenter, this.panelTop + 9, COLOR_PURPLE);
+		g.centeredText(this.font, "Categories", leftCenter, this.panelTop + 9, COLOR_FUCHSIA);
 
 		boolean aboutHovered = isMouseOver(mouseX, mouseY, this.aboutRowY);
 		if (aboutHovered) {
 			g.fill(this.leftX + 2, this.aboutRowY, this.leftX + this.leftWidth - 2,
 					this.aboutRowY + CATEGORY_ROW_HEIGHT, 0x30FFFFFF);
 		}
-		g.centeredText(this.font, "About", leftCenter, this.aboutRowY + 6,
-				this.page == Page.ABOUT ? COLOR_AQUA : COLOR_TEXT);
+		g.centeredText(this.font, "About", leftCenter, this.aboutRowY + 6, COLOR_PALE_PINK);
 
 		boolean miscHovered = isMouseOver(mouseX, mouseY, this.miscRowY);
 		g.text(this.font, this.miscExpanded ? "▼" : "▶", this.leftX + 10, this.miscRowY + 6,
@@ -420,8 +431,8 @@ public final class RaccoonConfigScreen extends Screen {
 			int center = this.rightX + this.rightWidth / 2;
 			int centerY = (this.panelTop + this.panelBottom) / 2;
 			float nameScale = Math.min(2.0F, Math.max(1.0F, (this.rightWidth - 16.0F) / Math.max(1, this.font.width(this.modName))));
-			scaledText(g, this.modName, center, centerY - 12, COLOR_TEXT, nameScale);
-			g.centeredText(this.font, "Version " + this.modVersion, center, centerY + 12, COLOR_AQUA);
+			scaledText(g, this.modName, center, centerY - 12, COLOR_FUCHSIA, nameScale);
+			g.centeredText(this.font, "Version " + this.modVersion, center, centerY + 12, COLOR_PALE_PINK);
 		} else if (isPageOpen()) {
 			String[] labels = this.compact ? LABELS_COMPACT : LABELS_FULL;
 			for (int row = 0; row < ROW_COUNT; row++) {
