@@ -25,6 +25,11 @@ import java.util.function.Consumer;
  * collapses or expands it; clicking Drop Animations opens or closes its settings page. {@code Esc}
  * (or the Done button) closes the whole screen.</p>
  *
+ * <p>The layout adapts to the GUI size: on tall windows the eight settings are a single column
+ * (label on the left, widget on the right); on short windows (for example 427x240 at GUI scale 2)
+ * they switch to a compact two-column layout so that every widget, the action buttons and the
+ * status line stay inside the panel and on screen.</p>
+ *
  * <p>Every setting is written to {@code config/raccoonmod.json}. The Test Animation button saves,
  * closes the screen, plays the built-in test drop and asks the client to reopen this screen once it
  * is over.</p>
@@ -33,6 +38,7 @@ public final class RaccoonConfigScreen extends Screen {
 	private static final int ROW_HEIGHT = 20;
 	private static final int ROW_SPACING = 24;
 	private static final int CATEGORY_ROW_HEIGHT = 22;
+	private static final int ROW_COUNT = 8;
 
 	private static final int COLOR_SCREEN_BG = 0xFF1B1B1B;
 	private static final int COLOR_PANEL_BG = 0xFF0A0A0A;
@@ -46,6 +52,15 @@ public final class RaccoonConfigScreen extends Screen {
 	private static final int COLOR_GREEN = 0xFF55FF55;
 	private static final int COLOR_YELLOW = 0xFFFFFF55;
 	private static final int COLOR_RED = 0xFFFF5555;
+
+	private static final String[] LABELS_FULL = {
+			"Animation", "Minimum rarity", "Pets", "Dyes", "Crops", "Value filter",
+			"Minimum value (coins)", "Volume"
+	};
+	private static final String[] LABELS_COMPACT = {
+			"Animation", "Minimum rarity", "Pets", "Dyes", "Crops", "Value filter",
+			"Min value (coins)", "Volume"
+	};
 
 	private final RaccoonModClient mod;
 
@@ -61,6 +76,12 @@ public final class RaccoonConfigScreen extends Screen {
 	private int statusY;
 	private int miscRowY;
 	private int dropRowY = -1;
+	/** Single-column layout when the window is tall enough, two compact columns otherwise. */
+	private boolean compact;
+	private int controlWidth;
+	private int controlX;
+	private int widgetHeight;
+	private int cellHeight;
 
 	private EditBox minimumValueBox;
 	private Component status;
@@ -91,14 +112,33 @@ public final class RaccoonConfigScreen extends Screen {
 		this.leftX = 12;
 		this.rightX = this.leftX + this.leftWidth + 10;
 		this.rightWidth = Math.max(120, this.width - this.rightX - 12);
-		this.panelTop = 42;
+		this.panelTop = 30;
 		this.panelBottom = Math.max(this.panelTop + 60, this.height - 30);
-		this.miscRowY = this.panelTop + 28;
+		this.miscRowY = this.panelTop + 26;
 		this.dropRowY = this.miscExpanded ? this.miscRowY + CATEGORY_ROW_HEIGHT : -1;
 
-		this.rowsTop = this.panelTop + 34;
-		this.actionY = this.rowsTop + 8 * ROW_SPACING + 6;
-		this.statusY = this.actionY + ROW_HEIGHT + 12;
+		// The single-column page needs ~260 px inside the panel; short windows (such as
+		// 427x240 at GUI scale 2) use two compact columns instead so nothing ends up off screen.
+		this.compact = this.panelBottom - this.panelTop < 280;
+		if (this.compact) {
+			this.controlWidth = Math.max(40, (this.rightWidth - 24 - 8) / 2);
+			this.controlX = this.rightX + 12;
+			this.rowsTop = this.panelTop + 22;
+			int footer = 6 + 9 + 2 + ROW_HEIGHT;
+			this.actionY = this.panelBottom - footer;
+			int rowsAvailable = Math.max(4 * 14, this.actionY - 4 - this.rowsTop);
+			this.cellHeight = rowsAvailable / 4;
+			this.widgetHeight = Math.max(10, Math.min(ROW_HEIGHT, this.cellHeight - 10));
+			this.statusY = this.actionY + ROW_HEIGHT + 2;
+		} else {
+			this.rowsTop = this.panelTop + 34;
+			this.cellHeight = ROW_SPACING;
+			this.widgetHeight = ROW_HEIGHT;
+			this.controlWidth = Math.min(150, Math.max(90, this.rightWidth / 3));
+			this.controlX = this.rightX + this.rightWidth - this.controlWidth - 12;
+			this.actionY = this.rowsTop + ROW_COUNT * ROW_SPACING + 4;
+			this.statusY = this.actionY + ROW_HEIGHT + 4;
+		}
 
 		// --- Done, always available, below the panels like a vanilla options screen ---
 		int doneWidth = 100;
@@ -109,44 +149,43 @@ public final class RaccoonConfigScreen extends Screen {
 			return;
 		}
 
-		int controlWidth = Math.min(150, Math.max(90, this.rightWidth / 3));
-		int controlX = this.rightX + this.rightWidth - controlWidth - 12;
-
-		// --- Drop Animations settings: flat rows, label on the left, vanilla widget on the right ---
-		addRow(rowY(0), onOffButton(controlX, controlWidth, config.enabled,
+		// --- Drop Animations settings: vanilla widget on the right (or under its label when compact) ---
+		int w = this.controlWidth;
+		int h = this.widgetHeight;
+		addRow(0, onOffButton(controlX(0), controlY(0), w, h, config.enabled,
 				value -> config.enabled = value));
-		addRow(rowY(1), CycleButton.<DropTier>builder(
+		addRow(1, CycleButton.<DropTier>builder(
 						tier -> Component.literal(tier.displayName()), config.minimumRarity)
 				.withValues(DropTier.values())
-				.create(controlX, rowY(1), controlWidth, ROW_HEIGHT, Component.literal("Minimum rarity"),
+				.create(controlX(1), controlY(1), w, h, Component.literal("Minimum rarity"),
 						(button, tier) -> {
 							config.minimumRarity = tier;
 							saveNow();
 						}));
-		addRow(rowY(2), onOffButton(controlX, controlWidth, config.includePets,
+		addRow(2, onOffButton(controlX(2), controlY(2), w, h, config.includePets,
 				value -> config.includePets = value));
-		addRow(rowY(3), onOffButton(controlX, controlWidth, config.includeDyes,
+		addRow(3, onOffButton(controlX(3), controlY(3), w, h, config.includeDyes,
 				value -> config.includeDyes = value));
-		addRow(rowY(4), onOffButton(controlX, controlWidth, config.includeCrops,
+		addRow(4, onOffButton(controlX(4), controlY(4), w, h, config.includeCrops,
 				value -> config.includeCrops = value));
-		addRow(rowY(5), onOffButton(controlX, controlWidth, config.filterByValue,
+		addRow(5, onOffButton(controlX(5), controlY(5), w, h, config.filterByValue,
 				value -> {
 					config.filterByValue = value;
 					saveNow();
 				}));
 
-		this.minimumValueBox = new EditBox(this.font, controlX, rowY(6), controlWidth, ROW_HEIGHT,
+		this.minimumValueBox = new EditBox(this.font, controlX(6), controlY(6), w, h,
 				Component.literal("Minimum value"));
 		this.minimumValueBox.setMaxLength(18);
 		this.minimumValueBox.setTextColor(COLOR_TEXT);
 		this.minimumValueBox.setValue(Long.toString(Math.max(0L, config.minimumValue)));
 		this.minimumValueBox.setResponder(this::onMinimumValueEdited);
-		addRow(rowY(6), this.minimumValueBox);
+		addRow(6, this.minimumValueBox);
 
-		addRow(rowY(7), new VolumeSlider(controlX, rowY(7), controlWidth, config.volume));
+		addRow(7, new VolumeSlider(controlX(7), controlY(7), w, h, config.volume));
 
 		// --- action buttons inside the settings panel ---
-		int buttonWidth = (this.rightWidth - 24 - 8) / 3;
+		int buttonWidth = Math.max(24, (this.rightWidth - 24 - 8) / 3);
 		int buttonX = this.rightX + 12;
 		addRenderableWidget(Button.builder(Component.literal("Test Animation"), button -> testAnimation())
 				.bounds(buttonX, this.actionY, buttonWidth, ROW_HEIGHT).build());
@@ -157,17 +196,33 @@ public final class RaccoonConfigScreen extends Screen {
 	}
 
 	private int rowY(int row) {
-		return this.rowsTop + row * ROW_SPACING;
+		return this.rowsTop + row * this.cellHeight;
 	}
 
-	private void addRow(int y, AbstractWidget control) {
-		control.setY(y);
+	/** X of the control of a settings row (compact mode: two columns of four rows). */
+	private int controlX(int row) {
+		return this.compact ? this.controlX + (row / 4) * (this.controlWidth + 8) : this.controlX;
+	}
+
+	/** Y of the control of a settings row (compact mode: widget sits under its label). */
+	private int controlY(int row) {
+		return this.compact ? rowY(row % 4) + 10 : rowY(row);
+	}
+
+	/** Bottom of the control of a settings row, clamped so it never leaves the panel. */
+	private int controlBottom(int row) {
+		return Math.min(controlY(row) + this.widgetHeight, this.panelBottom - 2);
+	}
+
+	private void addRow(int row, AbstractWidget control) {
+		control.setY(controlY(row));
 		addRenderableWidget(control);
 	}
 
-	private CycleButton<Boolean> onOffButton(int x, int width, boolean initial, Consumer<Boolean> setter) {
+	private CycleButton<Boolean> onOffButton(int x, int y, int width, int height, boolean initial,
+			Consumer<Boolean> setter) {
 		return CycleButton.onOffBuilder(initial)
-				.create(x, 0, width, ROW_HEIGHT, Component.empty(), (button, value) -> {
+				.create(x, y, width, height, Component.empty(), (button, value) -> {
 					setter.accept(value);
 					saveNow();
 				});
@@ -204,17 +259,17 @@ public final class RaccoonConfigScreen extends Screen {
 
 	private void refreshPrices() {
 		if (this.mod.prices().refreshAsync()) {
-			setStatus("Price refresh started in the background...", COLOR_AQUA);
+			setStatus("Refreshing prices...", COLOR_AQUA);
 		} else {
-			setStatus("Price refresh already in progress.", COLOR_YELLOW);
+			setStatus("Price refresh already running.", COLOR_YELLOW);
 		}
 	}
 
 	private void refreshItems() {
 		if (this.mod.items().refreshAsync()) {
-			setStatus("SkyBlock item list refresh started in the background...", COLOR_AQUA);
+			setStatus("Refreshing SkyBlock item list...", COLOR_AQUA);
 		} else {
-			setStatus("Item list refresh already in progress.", COLOR_YELLOW);
+			setStatus("Item list refresh already running.", COLOR_YELLOW);
 		}
 	}
 
@@ -246,7 +301,7 @@ public final class RaccoonConfigScreen extends Screen {
 	private Component summary() {
 		PriceBook book = this.mod.prices().book();
 		int items = this.mod.items().index().size();
-		return Component.literal("Prices: " + book.bazaarSize() + " Bazaar / " + book.auctionSize()
+		return Component.literal("Prices: " + book.bazaarSize() + " BZ / " + book.auctionSize()
 				+ " AH  |  Items: " + items);
 	}
 
@@ -293,12 +348,12 @@ public final class RaccoonConfigScreen extends Screen {
 	public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
 		// Solid dark background, like the classic Skyblocker / MoulConfig settings screen.
 		g.fill(0, 0, this.width, this.height, COLOR_SCREEN_BG);
-		g.centeredText(this.font, this.title, this.width / 2, 14, COLOR_TEXT);
+		g.centeredText(this.font, this.title, this.width / 2, 12, COLOR_TEXT);
 
 		// --- left panel: Categories with expandable submenu ---
 		drawPanel(g, this.leftX, this.panelTop, this.leftWidth, this.panelBottom - this.panelTop);
 		int leftCenter = this.leftX + this.leftWidth / 2;
-		g.centeredText(this.font, "Categories", leftCenter, this.panelTop + 10, COLOR_PURPLE);
+		g.centeredText(this.font, "Categories", leftCenter, this.panelTop + 9, COLOR_PURPLE);
 
 		boolean miscHovered = isMouseOver(mouseX, mouseY, this.miscRowY);
 		g.text(this.font, this.miscExpanded ? "▼" : "▶", this.leftX + 10, this.miscRowY + 6,
@@ -321,26 +376,29 @@ public final class RaccoonConfigScreen extends Screen {
 
 		// --- right panel: settings ---
 		drawPanel(g, this.rightX, this.panelTop, this.rightWidth, this.panelBottom - this.panelTop);
-		g.text(this.font, "Drop Animations settings.", this.rightX + 10, this.panelTop + 10, COLOR_MUTED);
+		g.text(this.font, "Drop Animations settings.", this.rightX + 10, this.panelTop + 8, COLOR_MUTED);
 
 		if (isPageOpen()) {
-			int labelX = this.rightX + 12;
-			drawRowLabel(g, labelX, 0, "Animation");
-			drawRowLabel(g, labelX, 1, "Minimum rarity");
-			drawRowLabel(g, labelX, 2, "Pets");
-			drawRowLabel(g, labelX, 3, "Dyes");
-			drawRowLabel(g, labelX, 4, "Crops");
-			drawRowLabel(g, labelX, 5, "Value filter");
-			drawRowLabel(g, labelX, 6, "Minimum value (coins)");
-			drawRowLabel(g, labelX, 7, "Volume");
+			String[] labels = this.compact ? LABELS_COMPACT : LABELS_FULL;
+			for (int row = 0; row < ROW_COUNT; row++) {
+				if (this.compact) {
+					g.text(this.font, labels[row], controlX(row), rowY(row % 4), COLOR_TEXT);
+				} else {
+					g.text(this.font, labels[row], this.rightX + 12, rowY(row) + 6, COLOR_TEXT);
+				}
+			}
 			int center = this.rightX + this.rightWidth / 2;
-			g.centeredText(this.font, this.status, center, this.statusY, this.statusColor);
+			int statusTextY = this.compact ? this.statusY : this.statusY;
+			if (statusTextY + 9 <= this.panelBottom) {
+				g.centeredText(this.font, this.status, center, statusTextY, this.statusColor);
+			}
 		} else {
 			int center = this.rightX + this.rightWidth / 2;
 			int centerY = (this.panelTop + this.panelBottom) / 2;
-			scaledText(g, "Choose a subcategory", center, centerY - 12, COLOR_TEXT, 2.0F);
-			g.centeredText(this.font, "Select a subcategory on the left to view its settings.",
-					center, centerY + 10, COLOR_MUTED);
+			String title = "Choose a subcategory";
+			float titleScale = Math.min(2.0F, Math.max(1.0F, (this.rightWidth - 16.0F) / Math.max(1, this.font.width(title))));
+			scaledText(g, title, center, centerY - 10, COLOR_TEXT, titleScale);
+			g.centeredText(this.font, "Pick a subcategory on the left.", center, centerY + 10, COLOR_MUTED);
 		}
 
 		// Widgets are drawn on top of the panel, like in any vanilla screen.
@@ -350,10 +408,6 @@ public final class RaccoonConfigScreen extends Screen {
 	private void drawPanel(GuiGraphicsExtractor g, int x, int y, int width, int height) {
 		g.fill(x - 2, y - 2, x + width + 2, y + height + 2, COLOR_PANEL_BORDER);
 		g.fill(x, y, x + width, y + height, COLOR_PANEL_BG);
-	}
-
-	private void drawRowLabel(GuiGraphicsExtractor g, int x, int row, String label) {
-		g.text(this.font, label, x, rowY(row) + 6, COLOR_TEXT);
 	}
 
 	private boolean isMouseOver(double mouseX, double mouseY, int rowY) {
@@ -372,8 +426,8 @@ public final class RaccoonConfigScreen extends Screen {
 
 	/** Vanilla-style volume slider bound to {@link RaccoonConfig#volume}. */
 	private final class VolumeSlider extends AbstractSliderButton {
-		private VolumeSlider(int x, int y, int width, float initialVolume) {
-			super(x, y, width, ROW_HEIGHT, Component.empty(), Math.max(0.0, Math.min(1.0, initialVolume)));
+		private VolumeSlider(int x, int y, int width, int height, float initialVolume) {
+			super(x, y, width, height, Component.empty(), Math.max(0.0, Math.min(1.0, initialVolume)));
 			updateMessage();
 		}
 
