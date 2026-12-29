@@ -34,6 +34,9 @@ public final class RaccoonModClient implements ClientModInitializer {
 	private PriceRepository prices;
 	/** Set by the GUI's Test Animation button: reopen the config screen once the test is over. */
 	private boolean reopenGuiAfterTest;
+	/** Page and category state of the config screen, restored when it reopens after a test. */
+	private RaccoonConfigScreen.Page reopenPage = RaccoonConfigScreen.Page.ABOUT;
+	private boolean reopenMiscExpanded;
 	/** True once the queued test animation has actually started playing. */
 	private boolean testAnimationSeen;
 	/** Set by a command: the chat screen closes right after a command, so open the GUI on the next tick. */
@@ -91,7 +94,7 @@ public final class RaccoonModClient implements ClientModInitializer {
 		if (this.testAnimationSeen) {
 			this.reopenGuiAfterTest = false;
 			this.testAnimationSeen = false;
-			client.gui.setScreen(new RaccoonConfigScreen(this));
+			client.gui.setScreen(new RaccoonConfigScreen(this, this.reopenPage, this.reopenMiscExpanded));
 		}
 	}
 
@@ -100,9 +103,15 @@ public final class RaccoonModClient implements ClientModInitializer {
 		this.openConfigRequested = true;
 	}
 
-	/** Called by the config GUI's Test Animation button right before it closes itself. */
-	void playTestAndReopen() {
-		DropEvent event = new DropEvent("Overflux Capacitor", DropTier.CRAZY_RARE);
+	/** Called by the config GUI's Test Animation picker right before the screen closes itself. */
+	void playTestAndReopen(DropTier tier, RaccoonConfigScreen.Page page, boolean miscExpanded) {
+		DropTier testedTier = tier == null ? DropTier.CRAZY_RARE : tier;
+		String itemName = switch (testedTier) {
+			case PET -> "Golden Dragon Pet";
+			case DYE -> "Carmine Dye";
+			default -> "Overflux Capacitor";
+		};
+		DropEvent event = new DropEvent(itemName, testedTier);
 		ItemStack icon = ItemIcons.resolve(event, this.items);
 		ItemPrice price = this.prices.find(this.items.index(), event.itemName()).orElse(null);
 		// Start the test immediately, even if a drop animation was already running.
@@ -110,6 +119,8 @@ public final class RaccoonModClient implements ClientModInitializer {
 		if (this.manager.enqueue(event, icon, price)) {
 			this.reopenGuiAfterTest = true;
 			this.testAnimationSeen = false;
+			this.reopenPage = page == null ? RaccoonConfigScreen.Page.ABOUT : page;
+			this.reopenMiscExpanded = miscExpanded;
 		}
 	}
 
