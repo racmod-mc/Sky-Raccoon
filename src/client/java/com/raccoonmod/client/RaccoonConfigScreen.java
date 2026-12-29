@@ -542,12 +542,6 @@ public final class RaccoonConfigScreen extends Screen {
 
 		// --- right panel: settings ---
 		drawPanel(g, this.rightX, this.panelTop, this.rightWidth, this.panelBottom - this.panelTop);
-		String header = switch (this.page) {
-			case ABOUT -> "About.";
-			case DROP_ANIMATIONS -> "Drop Animations settings.";
-			case NONE -> "Miscellaneous settings.";
-		};
-		g.text(this.font, header, this.rightX + 10, this.panelTop + 8, COLOR_MUTED);
 
 		if (this.page == Page.ABOUT) {
 			int center = this.rightX + this.rightWidth / 2;
