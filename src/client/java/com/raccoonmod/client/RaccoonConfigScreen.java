@@ -26,7 +26,8 @@ import java.util.function.Consumer;
  * <p>The sidebar lists two categories: About (selected by default, shows the mod name and its
  * version) and Miscellaneous, collapsed at first, with the Drop Animations submenu. Clicking
  * Miscellaneous collapses or expands it; clicking Drop Animations opens or closes its settings
- * page. {@code Esc} (or the Done button) closes the whole screen.</p>
+ * page. {@code Esc} or the X button in the top-right corner closes the whole screen. There is no
+ * Done button: every change is saved immediately.</p>
  *
  * <p>The whole interface takes about 70% of the window and is centered, instead of filling the
  * screen: the dark backdrop only covers that centered area, so the live game stays visible on
@@ -47,6 +48,9 @@ public final class RaccoonConfigScreen extends Screen {
 	private static final int ROW_SPACING = 24;
 	private static final int CATEGORY_ROW_HEIGHT = 22;
 	private static final int ROW_COUNT = 8;
+	private static final int OUTER_PADDING = 6;
+	private static final int TITLE_BAR_HEIGHT = 18;
+	private static final int CLOSE_SIZE = 14;
 
 	/** Dark fill of the outer window frame; the two inner panels are pure black. */
 	private static final int COLOR_OUTER_BG = 0xFF0A0A0A;
@@ -87,6 +91,8 @@ public final class RaccoonConfigScreen extends Screen {
 	private int aboutRowY;
 	private int miscRowY;
 	private int dropRowY = -1;
+	private int closeX;
+	private int closeY;
 	/** Single-column layout when the window is tall enough, two compact columns otherwise. */
 	private boolean compact;
 	private int controlWidth;
@@ -148,6 +154,9 @@ public final class RaccoonConfigScreen extends Screen {
 		this.aboutRowY = this.panelTop + 26;
 		this.miscRowY = this.aboutRowY + CATEGORY_ROW_HEIGHT;
 		this.dropRowY = this.miscExpanded ? this.miscRowY + CATEGORY_ROW_HEIGHT : -1;
+		// Close X button in the top-right corner of the outer frame's title bar.
+		this.closeX = this.rightX + this.rightWidth + OUTER_PADDING - CLOSE_SIZE - 4;
+		this.closeY = this.panelTop - TITLE_BAR_HEIGHT + 1;
 
 		// The single-column page needs ~260 px inside the panel; short windows (such as
 		// 427x240 at GUI scale 2) use two compact columns instead so nothing ends up off screen.
@@ -171,11 +180,6 @@ public final class RaccoonConfigScreen extends Screen {
 			this.actionY = this.rowsTop + ROW_COUNT * ROW_SPACING + 4;
 			this.statusY = this.actionY + ROW_HEIGHT + 4;
 		}
-
-		// --- Done, always available, below the panels like a vanilla options screen ---
-		int doneWidth = 100;
-		addRenderableWidget(Button.builder(Component.literal("Done"), button -> onClose())
-				.bounds((this.width - doneWidth) / 2, this.height - 24, doneWidth, ROW_HEIGHT).build());
 
 		if (!isPageOpen()) {
 			return;
@@ -272,8 +276,8 @@ public final class RaccoonConfigScreen extends Screen {
 			long value = Long.parseLong(text);
 			this.mod.config().minimumValue = Math.max(0L, value);
 			this.minimumValueBox.setTextColor(COLOR_TEXT);
-			this.dirty = true;
 			setStatus("Minimum value: " + ItemPrice.formatCoins(value), COLOR_GOLD);
+			saveNow();
 		} catch (NumberFormatException e) {
 			this.minimumValueBox.setTextColor(COLOR_RED);
 			setStatus("Amount too large.", COLOR_RED);
@@ -356,6 +360,11 @@ public final class RaccoonConfigScreen extends Screen {
 		if (event.button() == 1) {
 			double x = event.x();
 			double y = event.y();
+			if (x >= this.closeX && x < this.closeX + CLOSE_SIZE
+					&& y >= this.closeY && y < this.closeY + CLOSE_SIZE) {
+				onClose();
+				return true;
+			}
 			if (insideRow(x, y, this.aboutRowY)) {
 				this.page = this.page == Page.ABOUT ? Page.NONE : Page.ABOUT;
 				rebuildWidgets();
@@ -389,14 +398,20 @@ public final class RaccoonConfigScreen extends Screen {
 	public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
 		// Outer grey-bordered frame around the title and both panels (70% centered area only).
 		// A margin keeps the thicker outer border visible on the left, right and bottom too.
-		int outerPadding = 6;
-		int outerTop = this.panelTop - 18;
-		drawFrame(g, this.leftX - outerPadding, outerTop,
-				this.rightX + this.rightWidth - this.leftX + 2 * outerPadding,
-				this.panelBottom - outerTop + outerPadding, 3, COLOR_OUTER_BG);
+		int outerTop = this.panelTop - TITLE_BAR_HEIGHT;
+		drawFrame(g, this.leftX - OUTER_PADDING, outerTop,
+				this.rightX + this.rightWidth - this.leftX + 2 * OUTER_PADDING,
+				this.panelBottom - outerTop + OUTER_PADDING, 3, COLOR_OUTER_BG);
 		String titleText = this.title.getString();
 		g.text(this.font, titleText, (this.width - this.font.width(titleText)) / 2,
 				outerTop + 5, COLOR_FUCHSIA, true);
+		boolean closeHovered = mouseX >= this.closeX && mouseX < this.closeX + CLOSE_SIZE
+				&& mouseY >= this.closeY && mouseY < this.closeY + CLOSE_SIZE;
+		if (closeHovered) {
+			g.fill(this.closeX, this.closeY, this.closeX + CLOSE_SIZE, this.closeY + CLOSE_SIZE, 0x40FFFFFF);
+		}
+		g.centeredText(this.font, "X", this.closeX + CLOSE_SIZE / 2, this.closeY + 3,
+				closeHovered ? COLOR_RED : COLOR_MUTED);
 
 		// --- left panel: Categories with expandable submenu ---
 		drawPanel(g, this.leftX, this.panelTop, this.leftWidth, this.panelBottom - this.panelTop);
@@ -512,7 +527,7 @@ public final class RaccoonConfigScreen extends Screen {
 		@Override
 		protected void applyValue() {
 			RaccoonConfigScreen.this.mod.config().volume = (float) this.value;
-			RaccoonConfigScreen.this.dirty = true;
+			RaccoonConfigScreen.this.saveNow();
 		}
 	}
 }
