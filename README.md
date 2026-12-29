@@ -86,8 +86,9 @@ The rarer the tier, the longer the animation lasts and the more sparkles, confet
   (or `WOW! You found a … Dye!`). Dye broadcasts from other players are ignored.
 
 Color codes `§` and compact chat counters `(2)` / `(x2)` are stripped before parsing, and identical
-lines received twice within 1.5 s only trigger one animation. The queue holds the running animation
-plus 5 waiting ones.
+lines received twice within 1.5 s only trigger one animation. When several drops arrive at once, or
+while an animation is playing, only the drop with the highest coin value is shown: a higher-value
+drop replaces the playing one, a lower-value drop is ignored.
 
 ## SkyBlock item icons (no mod update needed)
 

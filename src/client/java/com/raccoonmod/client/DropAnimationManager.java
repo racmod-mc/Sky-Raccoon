@@ -13,24 +13,25 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
 import net.minecraft.world.item.ItemStack;
 
-import java.util.ArrayDeque;
-import java.util.Deque;
 import java.util.List;
 import java.util.function.Supplier;
 
 /**
- * Owns the queue of running / pending drop animations and plays their sound cues.
+ * Owns the running drop animation and plays its sound cues.
+ *
+ * <p>When several drops arrive at once, or while an animation is playing, only the drop with the
+ * highest coin value is kept: a more valuable drop replaces the one playing, a cheaper one is
+ * ignored.</p>
  *
  * <p>Driven once per client tick ({@link #tick()}); the HUD renderer only reads {@link #current()}.</p>
  */
 public final class DropAnimationManager {
-	/** Maximum number of animations waiting behind the one currently playing. */
-	public static final int MAX_QUEUED = 5;
 	/** Two identical parsed chat lines arriving within this window are treated as one drop. */
 	public static final float DUPLICATE_WINDOW_SECONDS = 1.5F;
 
 	private final Supplier<RaccoonConfig> config;
-	private final Deque<ActiveAnimation> pending = new ArrayDeque<>();
+	/** Best drop received since the last tick, waiting to start or to replace the current one. */
+	private ActiveAnimation pending;
 	private ActiveAnimation current;
 
 	public DropAnimationManager(Supplier<RaccoonConfig> config) {
@@ -38,18 +39,21 @@ public final class DropAnimationManager {
 	}
 
 	/**
-	 * Queues an animation. When the queue is full the oldest waiting animation is dropped, so the most
-	 * recent drops are the ones that get celebrated.
+	 * Offers an animation for a drop with an unknown price (value 0).
 	 *
-	 * @return true when the animation was queued, false when it was a duplicate or invalid
+	 * @return true when the drop was accepted as a candidate, false when it was a duplicate or invalid
 	 */
 	public boolean enqueue(DropEvent event, ItemStack icon) {
 		return enqueue(event, icon, null);
 	}
 
 	/**
-	 * Queues an animation for a drop whose coin value is known ({@code price} may be {@code null} when
-	 * the price could not be resolved; the banner then simply omits the gold price line).
+	 * Offers an animation for a drop whose coin value is known ({@code price} may be {@code null} when
+	 * the price could not be resolved; the banner then simply omits the gold price line). Between two
+	 * ticks only the highest-value drop is kept, and {@link #tick()} replaces a playing animation only
+	 * when the new drop is worth more.
+	 *
+	 * @return true when the drop was accepted as a candidate, false when it was a duplicate or invalid
 	 */
 	public boolean enqueue(DropEvent event, ItemStack icon, ItemPrice price) {
 		if (event == null || icon == null || icon.isEmpty()) {
@@ -58,15 +62,15 @@ public final class DropAnimationManager {
 		if (isDuplicate(event)) {
 			return false;
 		}
-		if (this.pending.size() >= MAX_QUEUED) {
-			this.pending.pollFirst();
-		}
 		long now = System.nanoTime();
-		this.pending.addLast(new ActiveAnimation(event, icon, price, AnimationCues.forTier(event.tier()), now));
+		ActiveAnimation candidate = new ActiveAnimation(event, icon, price, AnimationCues.forTier(event.tier()), now);
+		if (this.pending == null || candidate.value() > this.pending.value()) {
+			this.pending = candidate;
+		}
 		return true;
 	}
 
-	/** True when the exact same parsed line is already playing (just started) or waiting in the queue. */
+	/** True when the exact same parsed line is already playing (just started) or waiting. */
 	private boolean isDuplicate(DropEvent event) {
 		if (event.source() == DropEvent.Source.MANUAL || event.rawLine().isEmpty()) {
 			return false;
@@ -76,12 +80,7 @@ public final class DropAnimationManager {
 				&& this.current.elapsedSeconds(now) < DUPLICATE_WINDOW_SECONDS) {
 			return true;
 		}
-		for (ActiveAnimation waiting : this.pending) {
-			if (waiting.event.rawLine().equals(event.rawLine())) {
-				return true;
-			}
-		}
-		return false;
+		return this.pending != null && this.pending.event.rawLine().equals(event.rawLine());
 	}
 
 	/** Starts the next animation when needed, retires the finished one and fires the due sound cues. */
@@ -101,10 +100,15 @@ public final class DropAnimationManager {
 				this.playDueCues(this.current, elapsed);
 			}
 		}
-		if (this.current == null && !this.pending.isEmpty()) {
-			this.current = this.pending.pollFirst();
-			this.current.start(now);
-			this.playDueCues(this.current, 0.0F);
+		if (this.pending != null) {
+			ActiveAnimation next = this.pending;
+			this.pending = null;
+			// Only the highest-value drop plays: a cheaper drop never interrupts the current show.
+			if (this.current == null || next.value() > this.current.value()) {
+				this.current = next;
+				this.current.start(now);
+				this.playDueCues(this.current, 0.0F);
+			}
 		}
 	}
 
@@ -127,9 +131,9 @@ public final class DropAnimationManager {
 		}
 	}
 
-	/** Drops the current animation and everything queued. */
+	/** Drops the current animation and any waiting candidate. */
 	public void clear() {
-		this.pending.clear();
+		this.pending = null;
 		this.current = null;
 	}
 
@@ -138,9 +142,9 @@ public final class DropAnimationManager {
 		return this.current;
 	}
 
-	/** Number of animations waiting (not counting the one playing). */
+	/** Number of drops waiting for the next tick (0 or 1: only the best one is kept). */
 	public int pendingCount() {
-		return this.pending.size();
+		return this.pending == null ? 0 : 1;
 	}
 
 	/** Maps a logical cue to its vanilla sound. */
@@ -202,6 +206,11 @@ public final class DropAnimationManager {
 		/** Coin value shown in gold under the item name, or {@code null} when it could not be resolved. */
 		public ItemPrice price() {
 			return this.price;
+		}
+
+		/** Coin value used to compare drops (0 when the price is unknown). */
+		public long value() {
+			return this.price == null ? 0L : this.price.amount();
 		}
 
 		public float duration() {
