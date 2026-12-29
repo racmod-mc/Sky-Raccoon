@@ -1,0 +1,210 @@
+# Raccoon Rare Drops
+
+A **Fabric** client mod for **Minecraft 26.3** (Java 25) made for **Hypixel SkyBlock**.
+Every rare drop detected in chat makes a little 3D raccoon pop out of a trash can, launch the item
+into the sky like a trophy and celebrate it under a halo of rays, sparkles and confetti, with a short
+fanfare and a banner showing the rarity, the item name and its value in coins.
+
+Only drops **worth more than 5,000,000 coins** trigger the animation (the threshold is configurable).
+The value shown in gold under the item name is the Bazaar sell offer (`/bz sell offer`) when the item
+is on the Bazaar, otherwise the Auction House lowest Buy-It-Now price (`/ah lowest bin`), otherwise the
+NPC sell price. See "Item prices and value filter" below.
+
+The animation is drawn over the HUD with no opaque background: you can still see the game behind it.
+The trophy is the real SkyBlock item icon (custom head with its real skin, Hypixel resource pack model
+or matching vanilla item); see "SkyBlock item icons" below.
+
+## Overview
+
+- **RUMMAGE**: the lid lifts off and hovers, the raccoon peeks out and rummages through the trash can.
+- **EMERGE**: it bursts out of the can, the lid is thrown to the ground and the item is launched skyward.
+- **HOLD**: the item floats above the raccoon (rays, halo, star, orbiting sparkles, confetti), the
+  raccoon raises its little arms and the "RARE DROP!" banner appears above the hotbar.
+- **EXIT**: it dives back in, the lid returns onto the can and the item fades away.
+
+The raccoon is a small cubic 3D model (head, ears, mask, cream muzzle, short arms with pink paws,
+striped tail) rendered as 2x sprites with smoothing (`blur`), then animated in the HUD.
+
+## Installation
+
+1. Build the mod: `.\gradlew.bat build` (with a JDK 25 in `JAVA_HOME`).
+2. Copy `build/libs/raccoonmod-1.0.0.jar` into the `mods` folder of your Fabric 26.3 instance with
+   **Fabric API** installed.
+3. Launch the game: the config is created on first launch in `config/raccoonmod.json`.
+
+## Command and GUI
+
+The only command is the client-side `/raccoonsmod` (also accepted as `/raccoonmod` and the short alias
+`/rm`). It opens a simple Minecraft-style configuration screen built with vanilla widgets over the
+usual blurred in-game background. The left sidebar lists the category tree, with all drop animation
+settings inside **Miscellaneous > Drop Animations** (shown as a breadcrumb at the top of the right
+pane):
+
+- **Animation** (`ON` / `OFF`): master switch for automatic detection.
+- **Minimum rarity**: cycles through `Rare`, `Pet`, `Very Rare`, `Legendary`, `Crazy Rare`, `Insane`,
+  `RNGesus`, `Dye`.
+- **Pets**, **Dyes**, **Crops**: enable / disable those message types.
+- **Value filter** (`ON` / `OFF`) and **Minimum value (coins)**: only drops worth strictly more than
+  this amount trigger the animation; unknown prices are ignored while the filter is active.
+- **Volume**: vanilla slider from 0% to 100%.
+- **Test Animation**: saves the config, temporarily closes the GUI, plays the test animation
+  (`CRAZY RARE DROP! Overflux Capacitor`, with its real icon and resolved price) and automatically
+  reopens the GUI once the animation has finished. Opening another screen (chat, inventory, pause…)
+  during the test cancels the automatic reopening.
+- **Refresh Prices** / **Refresh Items**: force a background refresh from the Hypixel API.
+- A status line at the bottom shows the loaded price / item counts and the result of the last action.
+
+Every change is written to `config/raccoonmod.json`; `Done` or `Esc` closes the screen.
+
+## Rarity tiers
+
+| Tier | Banner | Color | Duration | Intensity |
+| --- | --- | --- | --- | --- |
+| `PET` | PET DROP! | green | 4.8 s | 1.15 |
+| `RARE` | RARE DROP! | orange | 4.6 s | 1.00 |
+| `VERY_RARE` | VERY RARE DROP! | blue | 5.0 s | 1.35 |
+| `LEGENDARY` | LEGENDARY DROP! | gold | 5.05 s | 1.45 |
+| `CRAZY_RARE` | CRAZY RARE DROP! | magenta | 5.2 s | 1.70 |
+| `INSANE` | INSANE DROP! | red | 5.6 s | 2.00 |
+| `RNGESUS` | PRAY TO RNGESUS DROP! | purple | 6.0 s | 2.30 |
+| `DYE` | WOW! DYE! | rainbow pink | 6.2 s | 2.50 |
+
+The rarer the tier, the longer the animation lasts and the more sparkles, confetti and sounds it has.
+
+## Detected chat formats
+
+- `RARE DROP! <item> (+X ✯ Magic Find)` and variants `PET DROP!`, `VERY RARE DROP!`, `LEGENDARY DROP!`,
+  `CRAZY RARE DROP!`, `INSANE DROP!`, `PRAY TO RNGESUS DROP!`.
+- Slayer lines with (nested) parentheses, for example `RARE DROP! (Enchanted Book (Duplex I))`.
+- Multiple drops `(5x …)` or `5x …`: the displayed name becomes `5x …`.
+- Crop Fever: `… DROP! You dropped 12x Enchanted Pumpkin!` (`You …` lines outside Crop Fever are ignored).
+- Overbloom: `RARE CROP! …`.
+- Dyes: `WOW! <name> found a … Dye!` only when the name is the local player's
+  (or `WOW! You found a … Dye!`). Dye broadcasts from other players are ignored.
+
+Color codes `§` and compact chat counters `(2)` / `(x2)` are stripped before parsing, and identical
+lines received twice within 1.5 s only trigger one animation. The queue holds the running animation
+plus 5 waiting ones.
+
+## SkyBlock item icons (no mod update needed)
+
+The mod no longer uses a manual name → icon table: it relies on the official SkyBlock item list
+(`https://api.hypixel.net/v2/resources/skyblock/items`).
+
+- **Bundled**: a snapshot of the list (~5,960 items, 2,650 heads with skins, 1,491 resource pack models)
+  ships in the jar (`assets/raccoonmod/skyblock_items.tsv.gz`), so everything works offline from the
+  very first launch.
+- **Refreshes automatically**: on startup, if the list was fetched more than 24 h ago (or is missing),
+  the mod downloads it again in the background, swaps it in live and saves it to
+  `config/raccoonmod_skyblock_items.tsv.gz`. On network failure it retries 15 minutes later and keeps
+  using the previous version. New SkyBlock items are therefore recognized without a new mod version
+  (`Refresh Items` in the GUI to force the update).
+- **Adapts to the player's texture pack**: recent packs such as **FurfSky Reborn** provide one model
+  per SkyBlock item in the `skyblock` namespace, named after the item id
+  (`assets/skyblock/items/judgement_core.json`, `bat_wand.json`, …). If the loaded packs contain
+  `assets/skyblock/items/<lower-case id>.json`, the mod uses that model first: the trophy therefore
+  shows the pack's own texture directly (FurfSky or community packs using the same format), with no
+  setup or mod update. Packs that
+  override the API's `hypixel_skyblock:` models or vanilla items are also picked up automatically.
+  Old OptiFine/CIT packs (which rely on the item name/NBT) are not read.
+- **Icon resolution**, in order:
+  0. the **texture pack model** `skyblock:<item id>` if it exists in the loaded packs (FurfSky Reborn…);
+  1. the **resource pack model** (`item_model`) if the Hypixel pack is loaded — for example Summoning
+     Eye, Divan's Alloy, Shadow Fury, Spirit Sceptre;
+  2. a **player head with the item's real skin** (`PLAYER_HEAD` + `textures` profile) — for example
+     Judgement Core, Warden Heart, Recombobulator 3000, Beheaded Horror. The skin is prefetched as
+     soon as the drop is detected so it is ready when the item flies up;
+  3. the **vanilla item matching the SkyBlock item's material** — for example Overflux Capacitor →
+     quartz, Scythe Blade → diamond, Digested Mosquito → rotten flesh, foul flesh → charcoal;
+  4. as a fallback, for anything the API does not list (dyes, pets, enchanted books, runes, unknown
+     items), the old keyword table with the enchantment glint.
+
+Icons from the SkyBlock list keep their real look (no added glint); only fallback icons receive the
+glint to make them read as trophies.
+
+## Item prices and value filter
+
+Every detected drop is valued in coins using the following rule, in order:
+
+1. **Bazaar** (`/bz sell offer`) if the item is on the Bazaar: the cheapest sell offer
+   (`sell_summary[].pricePerUnit`, API `https://api.hypixel.net/v2/skyblock/bazaar`). Enchanted books
+   use their specific Bazaar id (`Enchanted Book (Ultimate Wise V)` → `ENCHANTMENT_ULTIMATE_WISE_5`).
+2. Otherwise **Auction House** (`/ah lowest bin`): the lowest Buy-It-Now price (`bin=true`,
+   `starting_bid`) across all pages of `https://api.hypixel.net/v2/skyblock/auctions`, by item name.
+   Items missing from the official list (dyes, pets…) are also looked up by name.
+3. Otherwise the **NPC sell price** (`npc_sell_price` from the official SkyBlock item list), if any.
+4. Otherwise the price is **unknown**.
+
+The animation only triggers when the value is **strictly greater than 5,000,000 coins** (filter enabled
+by default, threshold configurable). An item with an unknown price is ignored while the filter is
+enabled (it cannot be proven to exceed the threshold). The value is per item (not multiplied by the
+quantity of a `12x …` drop). The price is shown in **gold under the item name** in the banner
+(format `88 999 999 coins`); the **Test Animation** button ignores the filter but still shows the
+resolved price.
+
+Just like the icons, prices work offline and update themselves:
+
+- **Bundled**: a price snapshot (Bazaar prices + Auction House lowest BIN) ships in the jar
+  (`assets/raccoonmod/skyblock_prices.tsv.gz`).
+- **Refreshes automatically**: on startup, if the prices are more than 24 h old (or missing), the mod
+  downloads them again in the background (Bazaar + every auction page, ~1 to 2 s), swaps them in live
+  and saves them to `config/raccoonmod_prices.tsv.gz`. On network failure it retries 15 minutes later
+  and keeps using the previous prices (`Refresh Prices` in the GUI to force the update).
+
+## Configuration (`config/raccoonmod.json`)
+
+```json
+{
+  "enabled": true,
+  "minimumRarity": "RARE",
+  "includePets": true,
+  "includeDyes": true,
+  "includeCrops": true,
+  "volume": 0.8,
+  "filterByValue": true,
+  "minimumValue": 5000000
+}
+```
+
+- `enabled`: master switch (the **Test Animation** button still works when disabled).
+- `minimumRarity`: name of a tier (`RARE`, `PET`, `VERY_RARE`, `LEGENDARY`, `CRAZY_RARE`, `INSANE`, `RNGESUS`, `DYE`).
+- `includePets`, `includeDyes`, `includeCrops`: filters by message type.
+- `volume`: sound volume between `0.0` and `1.0`.
+- `filterByValue`: enables the value filter (default `true`).
+- `minimumValue`: threshold in coins, strictly greater (default `5000000`). An older config file
+  without these two fields automatically receives the default values.
+
+A missing or unreadable file is replaced with a valid default configuration.
+
+## Development
+
+- `src/main/java`: pure logic without Minecraft (parser, tiers, Gson config, timeline, sound cues,
+  SkyBlock item list and legacy material mapping, Bazaar/AH/NPC valuation and price codec), tested
+  with JUnit 5.
+- `src/client/java`: client code (events, `/raccoonsmod` command and configuration GUI, animation and
+  sound manager, SkyBlock item list and price loading/refreshing, icon selection, HUD renderer).
+- `tools/generate_assets.py`: generates all sprites (`src/main/resources/assets/raccoonmod/textures/gui/`),
+  the mod icon and previews outside the project. The raccoon is modeled as painted 3D boxes, projected
+  with an orthographic camera and rasterized with a z-buffer and supersampling; the raccoon sprites get
+  a `.png.mcmeta` with `"blur": true` for clean bilinear sampling in the HUD.
+- `tools/update_skyblock_items.py`: regenerates the bundled SkyBlock item list snapshot from the
+  Hypixel API (`--input file.json` to start from a local dump).
+- `tools/update_skyblock_prices.py`: regenerates the bundled price snapshot (Bazaar `sell_summary` +
+  lowest BIN from every auction page; `--bazaar file.json --auctions-dir folder/` to start from local
+  dumps `page-N.json`).
+
+```powershell
+$env:JAVA_HOME="C:\Program Files\Java\jdk-25.0.4.1"
+.\gradlew.bat test      # unit tests (including checking that every SkyBlock item of the snapshot exists in 26.3)
+.\gradlew.bat build     # tests + final jar
+.\gradlew.bat runClient # launches a test client
+python tools\generate_assets.py
+python tools\update_skyblock_items.py
+python tools\update_skyblock_prices.py
+```
+
+## Credits
+
+- Author: RaccoonsLovers — MIT license.
+- Item icons: public Hypixel SkyBlock item list (head skins and resource pack models rendered through
+  Minecraft), with a fallback to vanilla Minecraft items chosen by keywords.

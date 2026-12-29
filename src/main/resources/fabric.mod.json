@@ -1,0 +1,24 @@
+{
+	"schemaVersion": 1,
+	"id": "raccoonmod",
+	"version": "${version}",
+	"name": "Raccoon Rare Drops",
+	"description": "Every Hypixel SkyBlock rare drop triggers an animation: a 3D raccoon bursts out of a trash can and celebrates the item floating above like a trophy.",
+	"authors": [
+		"RaccoonsLovers"
+	],
+	"license": "MIT",
+	"icon": "assets/raccoonmod/icon.png",
+	"environment": "client",
+	"entrypoints": {
+		"client": [
+			"com.raccoonmod.client.RaccoonModClient"
+		]
+	},
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"minecraft": "~26.3",
+		"java": ">=25",
+		"fabric-api": "*"
+	}
+}

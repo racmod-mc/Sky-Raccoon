@@ -1,0 +1,19 @@
+# Gradle / Loom
+.gradle/
+build/
+run/
+logs/
+
+# IDEs
+.idea/
+*.iml
+out/
+.vscode/
+.classpath
+.project
+.settings/
+
+# OS / misc
+.DS_Store
+Thumbs.db
+*.log

@@ -1,0 +1,162 @@
+package com.raccoonmod.client;
+
+import com.raccoonmod.config.RaccoonConfig;
+import com.raccoonmod.drop.DropEvent;
+import com.raccoonmod.drop.DropParser;
+import com.raccoonmod.drop.DropTier;
+import com.raccoonmod.prices.ItemPrice;
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
+import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.ItemStack;
+
+import java.io.IOException;
+import java.nio.file.Path;
+
+/**
+ * Client entrypoint of Raccoon Rare Drops: loads the config, watches the chat for Hypixel SkyBlock
+ * rare drop messages, drives the animation manager and hooks the HUD renderer.
+ */
+public final class RaccoonModClient implements ClientModInitializer {
+	public static final String MOD_ID = "raccoonmod";
+	public static final String CONFIG_FILE_NAME = "raccoonmod.json";
+
+	private Path configPath;
+	private RaccoonConfig config;
+	private DropAnimationManager manager;
+	private SkyblockItemRepository items;
+	private PriceRepository prices;
+	/** Set by the GUI's Test Animation button: reopen the config screen once the test is over. */
+	private boolean reopenGuiAfterTest;
+	/** True once the queued test animation has actually started playing. */
+	private boolean testAnimationSeen;
+
+	@Override
+	public void onInitializeClient() {
+		this.configPath = FabricLoader.getInstance().getConfigDir().resolve(CONFIG_FILE_NAME);
+		this.config = RaccoonConfig.load(this.configPath);
+		this.items = new SkyblockItemRepository(FabricLoader.getInstance().getConfigDir().resolve(SkyblockItemRepository.CACHE_FILE_NAME));
+		this.items.loadInitial();
+		this.items.refreshIfStaleAsync();
+		this.prices = new PriceRepository(FabricLoader.getInstance().getConfigDir().resolve(PriceRepository.CACHE_FILE_NAME));
+		this.prices.loadInitial();
+		this.prices.refreshIfStaleAsync();
+		this.manager = new DropAnimationManager(() -> this.config);
+
+		ClientReceiveMessageEvents.GAME.register(this::onGameMessage);
+		ClientTickEvents.END_CLIENT_TICK.register(this::onEndTick);
+		HudElementRegistry.attachElementAfter(
+				VanillaHudElements.TITLE_AND_SUBTITLE,
+				Identifier.fromNamespaceAndPath(MOD_ID, "drop_animation"),
+				new RaccoonHudRenderer(this.manager));
+
+		RaccoonCommands.register(this);
+	}
+
+	private void onEndTick(Minecraft client) {
+		this.manager.tick();
+		if (!this.reopenGuiAfterTest) {
+			return;
+		}
+		// While the test plays, the GUI must stay closed. If the player opens another screen
+		// (chat, inventory, pause...) in the meantime, give up on reopening so we never fight them.
+		if (client.gui.screen() != null) {
+			this.reopenGuiAfterTest = false;
+			this.testAnimationSeen = false;
+			return;
+		}
+		if (client.player == null || client.level == null) {
+			this.reopenGuiAfterTest = false;
+			this.testAnimationSeen = false;
+			return;
+		}
+		if (this.manager.current() != null) {
+			this.testAnimationSeen = true;
+			return;
+		}
+		if (this.testAnimationSeen) {
+			this.reopenGuiAfterTest = false;
+			this.testAnimationSeen = false;
+			client.gui.setScreen(new RaccoonConfigScreen(this));
+		}
+	}
+
+	/** Called by the config GUI's Test Animation button right before it closes itself. */
+	void playTestAndReopen() {
+		DropEvent event = new DropEvent("Overflux Capacitor", DropTier.CRAZY_RARE);
+		ItemStack icon = ItemIcons.resolve(event, this.items);
+		ItemPrice price = this.prices.find(this.items.index(), event.itemName()).orElse(null);
+		// Start the test immediately, even if a drop animation was already running.
+		this.manager.clear();
+		if (this.manager.enqueue(event, icon, price)) {
+			this.reopenGuiAfterTest = true;
+			this.testAnimationSeen = false;
+		}
+	}
+
+	private void onGameMessage(Component message, boolean overlay) {
+		if (overlay || message == null) {
+			return;
+		}
+		Minecraft minecraft = Minecraft.getInstance();
+		if (minecraft.player == null) {
+			return;
+		}
+		String plain = message.getString();
+		if (plain.isEmpty()) {
+			return;
+		}
+		DropEvent event = DropParser.parse(plain, minecraft.getUser().getName());
+		if (event == null || !this.config.accepts(event)) {
+			return;
+		}
+		// Value filter: Bazaar sell offer > AH lowest bin > NPC sell price; unknown prices are ignored.
+		ItemPrice price = this.prices.find(this.items.index(), event.itemName()).orElse(null);
+		if (!this.config.acceptsValue(price)) {
+			return;
+		}
+		this.manager.enqueue(event, ItemIcons.resolve(event, this.items), price);
+	}
+
+	RaccoonConfig config() {
+		return this.config;
+	}
+
+	DropAnimationManager manager() {
+		return this.manager;
+	}
+
+	SkyblockItemRepository items() {
+		return this.items;
+	}
+
+	PriceRepository prices() {
+		return this.prices;
+	}
+
+	Path configPath() {
+		return this.configPath;
+	}
+
+	/** Re-reads (and rewrites) the JSON config file. */
+	void reloadConfig() {
+		this.config = RaccoonConfig.load(this.configPath);
+	}
+
+	/** Persists the current config; returns false when writing failed. */
+	boolean saveConfig() {
+		try {
+			this.config.save(this.configPath);
+			return true;
+		} catch (IOException e) {
+			System.err.println("[raccoonmod] Could not write " + this.configPath + ": " + e.getMessage());
+			return false;
+		}
+	}
+}

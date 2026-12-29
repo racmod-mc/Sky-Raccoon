@@ -1,0 +1,145 @@
+package com.raccoonmod.config;
+
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonParseException;
+import com.raccoonmod.drop.DropEvent;
+import com.raccoonmod.drop.DropTier;
+import com.raccoonmod.prices.ItemPrice;
+
+import java.io.IOException;
+import java.io.Reader;
+import java.io.Writer;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+/**
+ * The JSON configuration of Raccoon Rare Drops ({@code config/raccoonmod.json}).
+ *
+ * <p>Pure data + Gson, no Minecraft classes, so loading, saving and filtering can be unit tested.</p>
+ */
+public final class RaccoonConfig {
+	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
+
+	/** Default value filter threshold: drops must be worth strictly more than 5 million coins. */
+	public static final long DEFAULT_MINIMUM_VALUE = 5_000_000L;
+
+	/** Master switch. When false nothing is triggered, but the GUI's Test Animation button still works. */
+	public boolean enabled = true;
+
+	/** Drops of a lower rarity than this are ignored. */
+	public DropTier minimumRarity = DropTier.RARE;
+
+	/** Play the animation for "PET DROP! ..." messages. */
+	public boolean includePets = true;
+
+	/** Play the animation for "WOW! &lt;player&gt; found a ... Dye!" messages that name the local player. */
+	public boolean includeDyes = true;
+
+	/** Play the animation for Crop Fever's "You dropped 12x ..." messages. */
+	public boolean includeCrops = true;
+
+	/** Sound volume of the animation cues, 0.0 (mute) to 1.0. */
+	public float volume = 0.8F;
+
+	/**
+	 * Only trigger the animation for drops worth strictly more than {@link #minimumValue} coins.
+	 * The value is the Bazaar sell offer when the item is on the Bazaar, else the Auction House
+	 * lowest bin, else the NPC sell price; items with no known price are ignored while enabled.
+	 */
+	public boolean filterByValue = true;
+
+	/** Exclusive minimum coin value applied when {@link #filterByValue} is enabled. */
+	public long minimumValue = DEFAULT_MINIMUM_VALUE;
+
+	/** A fresh default configuration. */
+	public RaccoonConfig() {
+	}
+
+	/**
+	 * Loads the configuration from {@code file}. Missing files, unreadable files and broken JSON all fall back
+	 * to defaults; the file is (re)written afterwards so a valid template always exists on disk.
+	 */
+	public static RaccoonConfig load(Path file) {
+		RaccoonConfig config = new RaccoonConfig();
+		if (file != null && Files.isRegularFile(file)) {
+			try (Reader reader = Files.newBufferedReader(file)) {
+				RaccoonConfig loaded = GSON.fromJson(reader, RaccoonConfig.class);
+				if (loaded != null) {
+					config = loaded;
+				}
+			} catch (IOException | JsonParseException e) {
+				System.err.println("[raccoonmod] Could not read " + file + " (" + e.getMessage() + "), using defaults.");
+			}
+		}
+		config.normalize();
+		if (file != null) {
+			try {
+				config.save(file);
+			} catch (IOException e) {
+				System.err.println("[raccoonmod] Could not write " + file + ": " + e.getMessage());
+			}
+		}
+		return config;
+	}
+
+	/** Writes this configuration as pretty-printed JSON, creating parent directories when needed. */
+	public void save(Path file) throws IOException {
+		normalize();
+		Path parent = file.getParent();
+		if (parent != null) {
+			Files.createDirectories(parent);
+		}
+		try (Writer writer = Files.newBufferedWriter(file)) {
+			GSON.toJson(this, writer);
+			writer.write(System.lineSeparator());
+		}
+	}
+
+	/** Clamps out-of-range values that may come from a hand-edited file. */
+	public void normalize() {
+		if (minimumRarity == null) {
+			minimumRarity = DropTier.RARE;
+		}
+		if (Float.isNaN(volume) || volume < 0.0F) {
+			volume = 0.0F;
+		} else if (volume > 1.0F) {
+			volume = 1.0F;
+		}
+		if (minimumValue < 0L) {
+			minimumValue = 0L;
+		}
+	}
+
+	/**
+	 * Whether a drop with the given resolved price passes the value filter. Disabled filter accepts
+	 * everything; an enabled filter rejects unknown prices (they cannot be proven above the threshold).
+	 */
+	public boolean acceptsValue(ItemPrice price) {
+		if (!filterByValue) {
+			return true;
+		}
+		return price != null && price.isAbove(minimumValue);
+	}
+
+	/** Whether this drop should trigger the animation under the current settings (enabled, rarity, toggles). */
+	public boolean accepts(DropEvent event) {
+		if (!enabled || event == null) {
+			return false;
+		}
+		DropTier minimum = minimumRarity == null ? DropTier.RARE : minimumRarity;
+		if (!event.tier().atLeast(minimum)) {
+			return false;
+		}
+		if (event.tier() == DropTier.PET && !includePets) {
+			return false;
+		}
+		if (event.source() == DropEvent.Source.DYE && !includeDyes) {
+			return false;
+		}
+		if (event.source() == DropEvent.Source.CROP_FEVER && !includeCrops) {
+			return false;
+		}
+		return true;
+	}
+}
