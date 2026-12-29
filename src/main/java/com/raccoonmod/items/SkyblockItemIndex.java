@@ -82,19 +82,25 @@ public final class SkyblockItemIndex {
 		return this.items.size();
 	}
 
+	/** Exact name lookup (case-insensitive, chat formatting ignored), without parenthetical fallback. */
+	public Optional<SkyblockItem> findExact(String rawName) {
+		String key = normalizeName(rawName);
+		if (key.isEmpty()) {
+			return Optional.empty();
+		}
+		return Optional.ofNullable(this.byName.get(key));
+	}
+
 	/**
 	 * Finds the SkyBlock item matching a drop name (case-insensitive, chat formatting ignored).
 	 * Falls back to the name without a trailing parenthetical, e.g. {@code Enchanted Book (Sharpness VI)}.
 	 */
 	public Optional<SkyblockItem> find(String rawName) {
+		Optional<SkyblockItem> exact = findExact(rawName);
+		if (exact.isPresent()) {
+			return exact;
+		}
 		String key = normalizeName(rawName);
-		if (key.isEmpty()) {
-			return Optional.empty();
-		}
-		SkyblockItem exact = this.byName.get(key);
-		if (exact != null) {
-			return Optional.of(exact);
-		}
 		int paren = key.indexOf('(');
 		if (paren > 0) {
 			String withoutSuffix = key.substring(0, paren).trim();

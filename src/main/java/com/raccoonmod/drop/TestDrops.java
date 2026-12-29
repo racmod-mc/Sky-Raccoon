@@ -9,30 +9,69 @@ import java.util.Random;
  * Crazy Rare drop, under the RNGesus banner).
  *
  * <p>Every item name must exist in the bundled official SkyBlock item snapshot
- * ({@code skyblock_items.tsv.gz}) and its real drop message must match the pool tier.</p>
+ * ({@code skyblock_items.tsv.gz}) or in the bundled NEU drop item table
+ * ({@code skyblock_drops.tsv.gz}, used for books, runes and renamed drops), and its real drop
+ * message must match the pool tier.</p>
  *
  * <p>Pure data (no Minecraft imports) so it can be unit tested.</p>
  */
 public final class TestDrops {
-	/** "RARE DROP!" (Occasional slayer/boss drops, including the Special Zealot's Summoning Eye). */
+	/** "RARE DROP!" (Occasional slayer drops and bestiary mob drops, including Summoning Eye). */
 	private static final List<String> RARE = List.of(
 			"Foul Flesh",
 			"Toxic Arrow Poison",
 			"Revenant Viscera",
+			"Tarantula Silk",
+			"Hamster Wheel",
+			"Enchanted Blaze Powder",
 			"Bundle of Magma Arrows",
 			"Golden Powder",
-			"Summoning Eye");
+			"Summoning Eye",
+			"Bubba Blister",
+			"Twilight Arrow Poison",
+			"Soultwist Rune I",
+			"Fateful Stinger",
+			"Manti-core",
+			"Minos Relic",
+			"Shimmering Wool",
+			"Enchanted Book (Chimera I)",
+			"Prince's Crown Jewel",
+			"Pocket-sized Igloo",
+			"Radioactive Vial",
+			"Tiki Mask",
+			"Titanoboa Shed");
 
-	/** "VERY RARE DROP!" (Rare and Extraordinary slayer drops). */
+	/** "VERY RARE DROP!" (Rare and Extraordinary slayer drops, including books and runes). */
 	private static final List<String> VERY_RARE = List.of(
 			"Undead Catalyst",
 			"Revenant Catalyst",
 			"Null Atom",
 			"Hazmat Enderman",
 			"Sinful Dice",
-			"Transmission Tuner");
+			"Transmission Tuner",
+			"Pestilence Rune I",
+			"Bite Rune I",
+			"Spirit Rune I",
+			"Endersnake Rune I",
+			"Lavatears Rune I",
+			"Enchanted Book (Smite VI)",
+			"Enchanted Book (Critical VI)",
+			"Enchanted Book (Mana Steal I)",
+			"Enchanted Book (Smarty Pants I)",
+			"Enchanted Book (Duplex I)",
+			"Wisp's Ice-Flavored Water I Splash Potion",
+			"Mana Disintegrator",
+			"Scorched Books",
+			"Kelvin Inverter",
+			"Gabagool Distillate",
+			"Scorched Power Crystal",
+			"Archfiend Dice",
+			"Furball",
+			"Spider Catalyst",
+			"Guardian Lucky Block",
+			"Unfanged Vampire Part");
 
-	/** "CRAZY RARE DROP!" (Pray RNGesus slayer drops). */
+	/** "CRAZY RARE DROP!" (Pray RNGesus slayer, fishing and farming drops). */
 	private static final List<String> CRAZY_RARE = List.of(
 			"Overflux Capacitor",
 			"Judgement Core",
@@ -43,7 +82,26 @@ public final class TestDrops {
 			"Pocket Espresso Machine",
 			"Digested Mosquito",
 			"Fly Swatter",
-			"Red Claw Egg");
+			"Red Claw Egg",
+			"Shredded Sinew",
+			"Severed Hand",
+			"Snake Rune I",
+			"Festering Maggot",
+			"Darkness Within Rune I",
+			"Enchanted Book (Bane of Arthropods VI)",
+			"Tarantula Catalyst",
+			"Vial of Venom",
+			"Shriveled Wasp",
+			"Ensnared Snail",
+			"Couture Rune I",
+			"Grizzly Salmon",
+			"Handy Blood Chalice",
+			"Etherwarp Merger",
+			"Enchant Rune I",
+			"Fiery Burst Rune I",
+			"Subzero Inverter",
+			"Wilson's Engineering Plans",
+			"Ray of Helios");
 
 	/** "INSANE DROP!" (RNGesus Incarnate slayer drops). */
 	private static final List<String> INSANE = List.of(

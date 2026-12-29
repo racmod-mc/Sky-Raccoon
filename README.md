@@ -53,7 +53,10 @@ expanded by clicking it, and clicking **Drop Animations** opens or closes its se
   click on a rarity saves the config, temporarily closes the GUI, plays the test animation with a
   random real item of that rarity (random pet or dye for those tiers, real icon and resolved price)
   and automatically reopens the GUI on the same page once the animation has finished. Opening
-  another screen (chat, inventory, pause…) during the test cancels the automatic reopening.
+  another screen (chat, inventory, pause…) during the test cancels the automatic reopening. Item
+  pools cover the real slayer, bestiary, fishing and farming drops (including enchanted books,
+  runes and potions whose chat name differs from the item name), so every tier tests many drops
+  with the same chat banner instead of a short list.
 - **Refresh Prices** / **Refresh Items**: force a background refresh from the Hypixel API.
 - A status line at the bottom shows the loaded price / item counts and the result of the last action.
 
@@ -92,7 +95,8 @@ drop replaces the playing one, a lower-value drop is ignored.
 ## SkyBlock item icons (no mod update needed)
 
 The mod no longer uses a manual name → icon table: it relies on the official SkyBlock item list
-(`https://api.hypixel.net/v2/resources/skyblock/items`).
+(`https://api.hypixel.net/v2/resources/skyblock/items`) plus a bundled NotEnoughUpdates (NEU) drop
+item table, the same source Skyblocker uses to resolve rare drops.
 
 - **Bundled**: a snapshot of the list (~5,960 items, 2,650 heads with skins, 1,491 resource pack models)
   ships in the jar (`assets/raccoonmod/skyblock_items.tsv.gz`), so everything works offline from the
@@ -110,6 +114,12 @@ The mod no longer uses a manual name → icon table: it relies on the official S
   setup or mod update. Packs that
   override the API's `hypixel_skyblock:` models or vanilla items are also picked up automatically.
   Old OptiFine/CIT packs (which rely on the item name/NBT) are not read.
+- **NEU drop table** (`assets/raccoonmod/skyblock_drops.tsv.gz`, ~8,800 names, generated from the
+  public NEU repository with `tools/update_skyblock_drops.py`): resolves chat names missing from the
+  official API, such as `Enchanted Book (Duplex I)`, `Pestilence Rune I`, `Wisp's Ice-Flavored Water I
+  Splash Potion` or `Ray of Helios`, with their real NEU id, material, player-head skin and item
+  model. Exact official names keep priority, then exact NEU drop names, then the official
+  parenthetical fallback.
 - **Icon resolution**, in order:
   0. the **texture pack model** `skyblock:<item id>` if it exists in the loaded packs (FurfSky Reborn…);
   1. the **resource pack model** (`item_model`) if the Hypixel pack is loaded — for example Summoning

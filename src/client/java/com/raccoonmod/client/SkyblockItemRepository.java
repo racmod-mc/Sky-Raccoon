@@ -61,6 +61,7 @@ public final class SkyblockItemRepository {
 
 	private final Path cachePath;
 	private final AtomicReference<SkyblockItemIndex> index = new AtomicReference<>(SkyblockItemIndex.EMPTY);
+	private final AtomicReference<SkyblockItemIndex> dropCatalog = new AtomicReference<>(SkyblockItemIndex.EMPTY);
 	private final AtomicReference<Source> source = new AtomicReference<>(Source.EMPTY);
 	private final AtomicBoolean refreshing = new AtomicBoolean(false);
 	private volatile String lastError;
@@ -72,6 +73,8 @@ public final class SkyblockItemRepository {
 
 	/** Loads the freshest list available offline: the disk cache if usable, else the bundled snapshot. */
 	public void loadInitial() {
+		SkyblockItemIndex drops = this.tryLoadBundledDrops();
+		this.dropCatalog.set(drops != null ? drops : SkyblockItemIndex.EMPTY);
 		SkyblockItemIndex cached = this.tryLoadCache();
 		if (cached != null && !cached.isEmpty()) {
 			this.index.set(cached);
@@ -199,12 +202,44 @@ public final class SkyblockItemRepository {
 		}
 	}
 
+	private static SkyblockItemIndex tryLoadBundledDrops() {
+		try (InputStream in = SkyblockItemRepository.class.getResourceAsStream(SkyblockItemsCodec.BUNDLED_DROPS_RESOURCE)) {
+			if (in == null) {
+				LOGGER.warn("[raccoonmod] Bundled NEU drop table not found ({})", SkyblockItemsCodec.BUNDLED_DROPS_RESOURCE);
+				return null;
+			}
+			return SkyblockItemsCodec.readGzip(in);
+		} catch (Exception e) {
+			LOGGER.warn("[raccoonmod] Unreadable bundled NEU drop table: {}", e.getMessage());
+			return null;
+		}
+	}
+
 	public SkyblockItemIndex index() {
 		return this.index.get();
 	}
 
+	/** Bundled NEU drop item table, used as fallback for names missing from the official item list. */
+	public SkyblockItemIndex dropCatalog() {
+		return this.dropCatalog.get();
+	}
+
 	public Optional<SkyblockItem> resolve(String rawName) {
-		return this.index.get().find(rawName);
+		SkyblockItemIndex official = this.index.get();
+		Optional<SkyblockItem> exact = official.findExact(rawName);
+		if (exact.isPresent()) {
+			return exact;
+		}
+		SkyblockItemIndex drops = this.dropCatalog.get();
+		Optional<SkyblockItem> drop = drops.findExact(rawName);
+		if (drop.isPresent()) {
+			return drop;
+		}
+		Optional<SkyblockItem> loose = official.find(rawName);
+		if (loose.isPresent()) {
+			return loose;
+		}
+		return drops.find(rawName);
 	}
 
 	public Source source() {

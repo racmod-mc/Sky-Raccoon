@@ -1,5 +1,8 @@
 package com.raccoonmod.drop;
 
+import com.raccoonmod.items.SkyblockItem;
+import com.raccoonmod.items.SkyblockItemIndex;
+import com.raccoonmod.items.SkyblockItemsCodec;
 import org.junit.jupiter.api.Test;
 
 import java.io.BufferedReader;
@@ -50,21 +53,13 @@ class TestDropsTest {
 	}
 
 	@Test
-	void everyItemPoolEntryExistsInTheOfficialItemSnapshotAndHasOneTier() throws Exception {
-		Set<String> official = new HashSet<>();
-		try (InputStream raw = TestDropsTest.class.getResourceAsStream("/assets/raccoonmod/skyblock_items.tsv.gz")) {
-			assertNotNull(raw, "missing bundled item snapshot");
-			try (BufferedReader reader = new BufferedReader(new InputStreamReader(
-					new GZIPInputStream(raw), StandardCharsets.UTF_8))) {
-				String line;
-				while ((line = reader.readLine()) != null) {
-					if (!line.isBlank() && line.charAt(0) != '#') {
-						official.add(line.split("\t")[0].trim().toLowerCase(Locale.ROOT));
-					}
-				}
-			}
-		}
-		assertTrue(official.size() > 5000, "official item snapshot should be loaded");
+	void everyItemPoolEntryExistsInTheBundledItemDataAndHasOneTier() throws Exception {
+		Set<String> known = new HashSet<>();
+		known.addAll(tsvNames("/assets/raccoonmod/skyblock_items.tsv.gz"));
+		Set<String> drops = tsvNames(SkyblockItemsCodec.BUNDLED_DROPS_RESOURCE);
+		assertTrue(known.size() > 5000, "official item snapshot should be loaded");
+		assertTrue(drops.size() > 5000, "NEU drop table should be loaded");
+		known.addAll(drops);
 
 		Set<String> seen = new HashSet<>();
 		for (DropTier tier : DropTier.itemTiers()) {
@@ -72,10 +67,52 @@ class TestDropsTest {
 			assertFalse(pool.isEmpty(), "empty pool for " + tier);
 			for (String item : pool) {
 				String key = item.toLowerCase(Locale.ROOT);
-				assertTrue(official.contains(key), tier + " pool item missing from official snapshot: " + item);
+				assertTrue(known.contains(key), tier + " pool item missing from official snapshot and NEU drop table: " + item);
 				assertTrue(seen.add(key), "item appears in two pools: " + item);
 			}
 		}
+	}
+
+	@Test
+	void neuDropTableResolvesChatOnlyDropNames() throws Exception {
+		SkyblockItemIndex catalog;
+		try (InputStream in = TestDropsTest.class.getResourceAsStream(SkyblockItemsCodec.BUNDLED_DROPS_RESOURCE)) {
+			assertNotNull(in, "missing bundled NEU drop table");
+			catalog = SkyblockItemsCodec.readGzip(in);
+		}
+		SkyblockItem wisp = catalog.findExact("Wisp's Ice-Flavored Water I Splash Potion").orElseThrow();
+		assertEquals("POTION_WISP_ICE;1", wisp.id());
+		assertEquals("POTION", wisp.material());
+		assertEquals(16384, wisp.data());
+
+		SkyblockItem duplex = catalog.findExact("Enchanted Book (Duplex I)").orElseThrow();
+		assertEquals("ULTIMATE_REITERATE;1", duplex.id());
+		SkyblockItem chimera = catalog.findExact("Enchanted Book (Chimera I)").orElseThrow();
+		assertEquals("ULTIMATE_CHIMERA;1", chimera.id());
+
+		SkyblockItem pestilence = catalog.findExact("Pestilence Rune I").orElseThrow();
+		assertEquals("ZOMBIE_SLAYER_RUNE;1", pestilence.id());
+		assertTrue(pestilence.hasSkin(), "runes should keep their NEU player-head skin");
+
+		SkyblockItem helios = catalog.findExact("Ray of Helios").orElseThrow();
+		assertEquals("RAY_OF_HELIOS", helios.id());
+	}
+
+	private static Set<String> tsvNames(String resource) throws Exception {
+		Set<String> names = new HashSet<>();
+		try (InputStream raw = TestDropsTest.class.getResourceAsStream(resource)) {
+			assertNotNull(raw, "missing bundled resource " + resource);
+			try (BufferedReader reader = new BufferedReader(new InputStreamReader(
+					new GZIPInputStream(raw), StandardCharsets.UTF_8))) {
+				String line;
+				while ((line = reader.readLine()) != null) {
+					if (!line.isBlank() && line.charAt(0) != '#') {
+						names.add(line.split("\t")[0].trim().toLowerCase(Locale.ROOT));
+					}
+				}
+			}
+		}
+		return names;
 	}
 
 	@Test
