@@ -35,10 +35,11 @@ striped tail) rendered as 2x sprites with smoothing (`blur`), then animated in t
 ## Command and GUI
 
 The only command is the client-side `/raccoonsmod` (also accepted as `/raccoonmod` and the short alias
-`/rm`). It opens a simple Minecraft-style configuration screen built with vanilla widgets over the
-usual blurred in-game background. The left sidebar lists the category tree, with all drop animation
-settings inside **Miscellaneous > Drop Animations** (shown as a breadcrumb at the top of the right
-pane):
+`/rm`). It opens a classic Skyblocker-style configuration screen: the usual vanilla menu background,
+vanilla widgets only, a category tree on the left and a flat list of options on the right. All drop
+animation settings live inside **Miscellaneous > Drop Animations**. The **Miscellaneous** category
+can be collapsed and expanded from the left sidebar, and clicking **Drop Animations** closes or
+reopens its page. `Done` or `Esc` closes the whole screen.
 
 - **Animation** (`ON` / `OFF`): master switch for automatic detection.
 - **Minimum rarity**: cycles through `Rare`, `Pet`, `Very Rare`, `Legendary`, `Crazy Rare`, `Insane`,
@@ -54,7 +55,7 @@ pane):
 - **Refresh Prices** / **Refresh Items**: force a background refresh from the Hypixel API.
 - A status line at the bottom shows the loaded price / item counts and the result of the last action.
 
-Every change is written to `config/raccoonmod.json`; `Done` or `Esc` closes the screen.
+Every change is written to `config/raccoonmod.json`.
 
 ## Rarity tiers
 
