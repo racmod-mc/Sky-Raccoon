@@ -383,7 +383,9 @@ public final class RaccoonConfigScreen extends Screen {
 				return true;
 			}
 			if (insideRow(x, y, this.aboutRowY)) {
-				this.page = this.page == Page.ABOUT ? Page.NONE : Page.ABOUT;
+				// About always opens its page and collapses the categories; clicking it again keeps it open.
+				this.page = Page.ABOUT;
+				this.miscExpanded = false;
 				rebuildWidgets();
 				return true;
 			}
