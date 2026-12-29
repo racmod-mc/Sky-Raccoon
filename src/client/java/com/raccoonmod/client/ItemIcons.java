@@ -210,9 +210,10 @@ public final class ItemIcons {
 
 		// 2) Custom player head: real 3D head with the item's skin texture.
 		if (item.hasSkin()) {
-			ItemStack head = new ItemStack(Items.PLAYER_HEAD);
-			head.set(DataComponents.PROFILE, profileFor(item.skinHash()));
-			return head;
+			ItemStack head = headFor(item.skinHash());
+			if (head != null) {
+				return head;
+			}
 		}
 
 		// 3) Plain vanilla material (e.g. Overflux Capacitor = QUARTZ, Scythe Blade = DIAMOND).
@@ -252,20 +253,27 @@ public final class ItemIcons {
 				+ ",\"signatureRequired\":false,\"textures\":{\"SKIN\":{\"url\":\""
 				+ TEXTURE_URL + skinHash + "\"}}}";
 		String encoded = Base64.getEncoder().encodeToString(payload.getBytes(StandardCharsets.UTF_8));
-		PropertyMap properties = new PropertyMap(HashMultimap.create());
-		properties.put("textures", new Property("textures", encoded));
+		// PropertyMap copies its input into an ImmutableMultimap (authlib 10): fill the multimap first.
+		HashMultimap<String, Property> propertyMultimap = HashMultimap.create();
+		propertyMultimap.put("textures", new Property("textures", encoded));
+		PropertyMap properties = new PropertyMap(propertyMultimap);
 		GameProfile profile = new GameProfile(uuid, "SkyBlock", properties);
 		return ResolvableProfile.createResolved(profile);
 	}
 
-	/** Player-head stack for a bundled skin hash, or {@code null} when the hash is blank. */
+	/** Player-head stack for a bundled skin hash, or {@code null} when the head cannot be built. */
 	private static ItemStack headFor(String skinHash) {
 		if (skinHash == null || skinHash.isBlank()) {
 			return null;
 		}
-		ItemStack head = new ItemStack(Items.PLAYER_HEAD);
-		head.set(DataComponents.PROFILE, profileFor(skinHash.trim()));
-		return head;
+		try {
+			ItemStack head = new ItemStack(Items.PLAYER_HEAD);
+			head.set(DataComponents.PROFILE, profileFor(skinHash.trim()));
+			return head;
+		} catch (RuntimeException e) {
+			// A broken custom head must never stop the animation from launching.
+			return null;
+		}
 	}
 
 	/** Starts downloading the head skin right away so it is ready before the item reaches the sky. */

@@ -17,6 +17,7 @@ import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -126,7 +127,13 @@ public final class RaccoonModClient implements ClientModInitializer {
 		DropTier testedTier = tier == null ? DropTier.CRAZY_RARE : tier;
 		String itemName = TestDrops.pick(testedTier, ItemIcons.petNames(), ItemIcons.dyeNames(), this.testRandom);
 		DropEvent event = new DropEvent(itemName, testedTier);
-		ItemStack icon = ItemIcons.resolve(event, this.items);
+		ItemStack icon;
+		try {
+			icon = ItemIcons.resolve(event, this.items);
+		} catch (RuntimeException e) {
+			// Never let an icon problem swallow the Test Animation click: launch with a simple star.
+			icon = new ItemStack(Items.NETHER_STAR);
+		}
 		ItemPrice price = this.prices.find(this.items.index(), event.itemName()).orElse(null);
 		// Start the test immediately, even if a drop animation was already running.
 		this.manager.clear();
