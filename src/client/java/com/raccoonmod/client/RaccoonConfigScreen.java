@@ -63,8 +63,8 @@ public final class RaccoonConfigScreen extends Screen {
 	private static final int COLOR_TEXT = 0xFFFFFFFF;
 	private static final int COLOR_MUTED = 0xFFA8A8A8;
 	private static final int COLOR_GRAY = 0xFF888888;
-	private static final int COLOR_FUCHSIA = 0xFFFF00FF;
 	private static final int COLOR_PALE_PINK = 0xFFFFB6C1;
+	private static final int COLOR_PALE_RED = 0xFFFFA0A0;
 	private static final int COLOR_AQUA = 0xFF55FFFF;
 	private static final int COLOR_GOLD = 0xFFFFD700;
 	private static final int COLOR_GREEN = 0xFF55FF55;
@@ -575,7 +575,7 @@ public final class RaccoonConfigScreen extends Screen {
 				this.panelBottom - outerTop + OUTER_PADDING, 3, COLOR_OUTER_BG);
 		String titleText = this.title.getString();
 		g.text(this.font, titleText, (this.width - this.font.width(titleText)) / 2,
-				outerTop + 5, COLOR_FUCHSIA, true);
+				outerTop + 5, COLOR_PALE_PINK, true);
 		boolean closeHovered = mouseX >= this.closeX && mouseX < this.closeX + CLOSE_SIZE
 				&& mouseY >= this.closeY && mouseY < this.closeY + CLOSE_SIZE;
 		if (closeHovered) {
@@ -587,7 +587,7 @@ public final class RaccoonConfigScreen extends Screen {
 		// --- left panel: Categories with expandable submenu ---
 		drawPanel(g, this.leftX, this.panelTop, this.leftWidth, this.panelBottom - this.panelTop);
 		int leftCenter = this.leftX + this.leftWidth / 2;
-		g.centeredText(this.font, "Categories", leftCenter, this.panelTop + 9, COLOR_FUCHSIA);
+		g.centeredText(this.font, "Categories", leftCenter, this.panelTop + 9, COLOR_PALE_PINK);
 
 		// Expanded Miscellaneous category and its subcategory get a grey background.
 		if (this.miscExpanded) {
@@ -600,7 +600,7 @@ public final class RaccoonConfigScreen extends Screen {
 			g.fill(this.leftX + 2, this.aboutRowY, this.leftX + this.leftWidth - 2,
 					this.aboutRowY + CATEGORY_ROW_HEIGHT, 0x30FFFFFF);
 		}
-		g.centeredText(this.font, "About", leftCenter, this.aboutRowY + 6, COLOR_PALE_PINK);
+		g.centeredText(this.font, "About", leftCenter, this.aboutRowY + 6, COLOR_TEXT);
 
 		boolean miscHovered = isMouseOver(mouseX, mouseY, this.miscRowY);
 		g.text(this.font, this.miscExpanded ? "▼" : "▶", this.leftX + 10, this.miscRowY + 6,
@@ -618,7 +618,7 @@ public final class RaccoonConfigScreen extends Screen {
 						this.dropRowY + CATEGORY_ROW_HEIGHT, 0x30FFFFFF);
 			}
 			g.text(this.font, "Drop Animations", this.leftX + 24, this.dropRowY + 6,
-					this.page == Page.DROP_ANIMATIONS ? COLOR_AQUA : COLOR_MUTED, true);
+					this.page == Page.DROP_ANIMATIONS ? COLOR_PALE_RED : COLOR_MUTED, true);
 		}
 
 		// --- right panel: settings ---
@@ -628,7 +628,7 @@ public final class RaccoonConfigScreen extends Screen {
 			int center = this.rightX + this.rightWidth / 2;
 			int centerY = (this.panelTop + this.panelBottom) / 2;
 			float nameScale = Math.min(2.0F, Math.max(1.0F, (this.rightWidth - 16.0F) / Math.max(1, this.font.width(this.modName))));
-			scaledText(g, this.modName, center, centerY - 12, COLOR_FUCHSIA, nameScale);
+			scaledText(g, this.modName, center, centerY - 12, COLOR_PALE_PINK, nameScale);
 			g.centeredText(this.font, "Version " + this.modVersion, center, centerY + 12, COLOR_PALE_PINK);
 		} else if (isPageOpen()) {
 			String[] labels = this.compact ? LABELS_COMPACT : LABELS_FULL;
