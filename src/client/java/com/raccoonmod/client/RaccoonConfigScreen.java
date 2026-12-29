@@ -578,7 +578,7 @@ public final class RaccoonConfigScreen extends Screen {
 			}
 			boolean checked = selected.contains(tier);
 			String label = (checked ? "[x] " : "[ ] ") + tier.displayName();
-			g.text(this.font, label, x + 5, rowY + 3, checked ? COLOR_AQUA : COLOR_TEXT, true);
+			g.text(this.font, label, x + 5, rowY + 3, tier.accentColor() & 0xFFFFFF, true);
 		}
 	}
 
