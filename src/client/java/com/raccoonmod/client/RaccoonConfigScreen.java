@@ -48,8 +48,9 @@ public final class RaccoonConfigScreen extends Screen {
 	private static final int CATEGORY_ROW_HEIGHT = 22;
 	private static final int ROW_COUNT = 8;
 
-	private static final int COLOR_SCREEN_BG = 0xFF1B1B1B;
-	private static final int COLOR_PANEL_BG = 0xFF0A0A0A;
+	/** Dark fill of the outer window frame; the two inner panels are pure black. */
+	private static final int COLOR_OUTER_BG = 0xFF0A0A0A;
+	private static final int COLOR_PANEL_BG = 0xFF000000;
 	private static final int COLOR_PANEL_BORDER = 0xFF3A3A3A;
 	private static final int COLOR_TEXT = 0xFFFFFFFF;
 	private static final int COLOR_MUTED = 0xFFA8A8A8;
@@ -386,9 +387,12 @@ public final class RaccoonConfigScreen extends Screen {
 	@Override
 	public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
 		// Outer grey-bordered frame around the title and both panels (70% centered area only).
+		// A margin keeps the thicker outer border visible on the left, right and bottom too.
+		int outerPadding = 6;
 		int outerTop = this.panelTop - 18;
-		drawPanel(g, this.leftX, outerTop, this.rightX + this.rightWidth - this.leftX,
-				this.panelBottom - outerTop);
+		drawFrame(g, this.leftX - outerPadding, outerTop,
+				this.rightX + this.rightWidth - this.leftX + 2 * outerPadding,
+				this.panelBottom - outerTop + outerPadding, 3, COLOR_OUTER_BG);
 		String titleText = this.title.getString();
 		g.text(this.font, titleText, (this.width - this.font.width(titleText)) / 2,
 				outerTop + 5, COLOR_FUCHSIA, true);
@@ -467,8 +471,15 @@ public final class RaccoonConfigScreen extends Screen {
 	}
 
 	private void drawPanel(GuiGraphicsExtractor g, int x, int y, int width, int height) {
-		g.fill(x - 2, y - 2, x + width + 2, y + height + 2, COLOR_PANEL_BORDER);
-		g.fill(x, y, x + width, y + height, COLOR_PANEL_BG);
+		drawFrame(g, x, y, width, height, 2, COLOR_PANEL_BG);
+	}
+
+	/** Draws a filled box with a grey border of the given thickness. */
+	private void drawFrame(GuiGraphicsExtractor g, int x, int y, int width, int height, int thickness,
+			int background) {
+		g.fill(x - thickness, y - thickness, x + width + thickness, y + height + thickness,
+				COLOR_PANEL_BORDER);
+		g.fill(x, y, x + width, y + height, background);
 	}
 
 	private boolean isMouseOver(double mouseX, double mouseY, int rowY) {
