@@ -418,6 +418,12 @@ public final class RaccoonConfigScreen extends Screen {
 		int leftCenter = this.leftX + this.leftWidth / 2;
 		g.centeredText(this.font, "Categories", leftCenter, this.panelTop + 9, COLOR_FUCHSIA);
 
+		// Expanded Miscellaneous category and its subcategory get a grey background.
+		if (this.miscExpanded) {
+			g.fill(this.leftX + 2, this.miscRowY, this.leftX + this.leftWidth - 2,
+					this.dropRowY + CATEGORY_ROW_HEIGHT, COLOR_PANEL_BORDER);
+		}
+
 		boolean aboutHovered = isMouseOver(mouseX, mouseY, this.aboutRowY);
 		if (aboutHovered) {
 			g.fill(this.leftX + 2, this.aboutRowY, this.leftX + this.leftWidth - 2,
@@ -441,7 +447,7 @@ public final class RaccoonConfigScreen extends Screen {
 						this.dropRowY + CATEGORY_ROW_HEIGHT, 0x30FFFFFF);
 			}
 			g.text(this.font, "Drop Animations", this.leftX + 24, this.dropRowY + 6,
-					this.page == Page.DROP_ANIMATIONS ? COLOR_AQUA : COLOR_GRAY, true);
+					this.page == Page.DROP_ANIMATIONS ? COLOR_AQUA : COLOR_MUTED, true);
 		}
 
 		// --- right panel: settings ---
