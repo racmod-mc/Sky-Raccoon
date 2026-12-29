@@ -36,6 +36,7 @@ public final class RaccoonModClient implements ClientModInitializer {
 	private DropAnimationManager manager;
 	private SkyblockItemRepository items;
 	private PriceRepository prices;
+	private SkyblockPackRepository skyblockPack;
 	/** Set by the GUI's Test Animation button: reopen the config screen once the test is over. */
 	private boolean reopenGuiAfterTest;
 	/**
@@ -61,6 +62,11 @@ public final class RaccoonModClient implements ClientModInitializer {
 		this.prices = new PriceRepository(FabricLoader.getInstance().getConfigDir().resolve(PriceRepository.CACHE_FILE_NAME));
 		this.prices.loadInitial();
 		this.prices.refreshIfStaleAsync();
+		// Official SkyBlock item models for players without the forced Hypixel resource pack.
+		this.skyblockPack = new SkyblockPackRepository(FabricLoader.getInstance().getConfigDir(),
+				Minecraft.getInstance().getResourcePackDirectory());
+		this.skyblockPack.loadInitial();
+		this.skyblockPack.refreshIfStaleAsync();
 		this.manager = new DropAnimationManager(() -> this.config);
 
 		ClientReceiveMessageEvents.GAME.register(this::onGameMessage);
@@ -74,6 +80,7 @@ public final class RaccoonModClient implements ClientModInitializer {
 	}
 
 	private void onEndTick(Minecraft client) {
+		this.skyblockPack.tick(client);
 		this.manager.tick();
 		if (this.openConfigRequested) {
 			this.openConfigRequested = false;

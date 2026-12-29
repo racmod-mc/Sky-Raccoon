@@ -114,7 +114,12 @@ The mod no longer uses a manual name → icon table: it relies on the official S
 - **Icon resolution**, in order:
   0. the **texture pack model** `skyblock:<item id>` if it exists in the loaded packs (FurfSky Reborn…);
   1. the **resource pack model** (`item_model`) if the Hypixel pack is loaded — for example Summoning
-     Eye, Divan's Alloy, Shadow Fury, Spirit Sceptre;
+     Eye, Divan's Alloy, Shadow Fury, Spirit Sceptre. If the player does not load the forced
+     Hypixel pack (no texture pack, or a mod skipping server packs), the mod downloads the official
+     pack from the public Hypixel API (`/v2/resources/packs`), extracts its item definitions, models
+     and item textures into a local resource pack (enabled below the player's own packs) and reloads
+     resources once, so the real model is still shown instead of paper / the base material. The pack
+     assets stay on the player's disk (weekly refresh) and are never bundled in the mod jar;
   2. a **player head with the item's real skin** (`PLAYER_HEAD` + `textures` profile) — for example
      Judgement Core, Warden Heart, Recombobulator 3000, Beheaded Horror. The skin is prefetched as
      soon as the drop is detected so it is ready when the item flies up;
