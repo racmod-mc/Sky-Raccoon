@@ -35,11 +35,12 @@ striped tail) rendered as 2x sprites with smoothing (`blur`), then animated in t
 ## Command and GUI
 
 The only command is the client-side `/raccoonsmod` (also accepted as `/raccoonmod` and the short alias
-`/rm`). It opens a classic Skyblocker-style configuration screen: the usual vanilla menu background,
-vanilla widgets only, a category tree on the left and a flat list of options on the right. All drop
-animation settings live inside **Miscellaneous > Drop Animations**. The **Miscellaneous** category
-can be collapsed and expanded from the left sidebar, and clicking **Drop Animations** closes or
-reopens its page. `Done` or `Esc` closes the whole screen.
+`/rm`). It opens a classic Skyblocker / MoulConfig style configuration screen: a solid dark background,
+a **Categories** list on the left with an expand arrow, and a bordered settings panel on the right that
+starts with a *Choose a subcategory* placeholder until a submenu is opened. All drop animation settings
+live inside **Miscellaneous > Drop Animations**. The **Miscellaneous** category can be collapsed and
+expanded by clicking it, and clicking **Drop Animations** opens or closes its settings page. `Done` or
+`Esc` closes the whole screen.
 
 - **Animation** (`ON` / `OFF`): master switch for automatic detection.
 - **Minimum rarity**: cycles through `Rare`, `Pet`, `Very Rare`, `Legendary`, `Crazy Rare`, `Insane`,
