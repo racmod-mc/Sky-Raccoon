@@ -385,12 +385,13 @@ public final class RaccoonConfigScreen extends Screen {
 
 	@Override
 	public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
-		// Dark backdrop only behind the 70% centered area, so the game stays visible on the sides.
-		g.fill(this.leftX - 2, this.panelTop - 2, this.rightX + this.rightWidth + 2,
-				this.panelBottom + 2, COLOR_SCREEN_BG);
+		// Outer grey-bordered frame around the title and both panels (70% centered area only).
+		int outerTop = this.panelTop - 18;
+		drawPanel(g, this.leftX, outerTop, this.rightX + this.rightWidth - this.leftX,
+				this.panelBottom - outerTop);
 		String titleText = this.title.getString();
 		g.text(this.font, titleText, (this.width - this.font.width(titleText)) / 2,
-				Math.max(2, this.panelTop - 12), COLOR_FUCHSIA, true);
+				outerTop + 5, COLOR_FUCHSIA, true);
 
 		// --- left panel: Categories with expandable submenu ---
 		drawPanel(g, this.leftX, this.panelTop, this.leftWidth, this.panelBottom - this.panelTop);
