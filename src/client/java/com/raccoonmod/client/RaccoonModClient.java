@@ -36,6 +36,8 @@ public final class RaccoonModClient implements ClientModInitializer {
 	private boolean reopenGuiAfterTest;
 	/** True once the queued test animation has actually started playing. */
 	private boolean testAnimationSeen;
+	/** Set by a command: the chat screen closes right after a command, so open the GUI on the next tick. */
+	private boolean openConfigRequested;
 
 	@Override
 	public void onInitializeClient() {
@@ -61,6 +63,12 @@ public final class RaccoonModClient implements ClientModInitializer {
 
 	private void onEndTick(Minecraft client) {
 		this.manager.tick();
+		if (this.openConfigRequested) {
+			this.openConfigRequested = false;
+			if (client.player != null && client.gui.screen() == null) {
+				client.gui.setScreen(new RaccoonConfigScreen(this));
+			}
+		}
 		if (!this.reopenGuiAfterTest) {
 			return;
 		}
@@ -85,6 +93,11 @@ public final class RaccoonModClient implements ClientModInitializer {
 			this.testAnimationSeen = false;
 			client.gui.setScreen(new RaccoonConfigScreen(this));
 		}
+	}
+
+	/** Called by a command; the GUI is actually opened on the next client tick. */
+	void requestConfigScreen() {
+		this.openConfigRequested = true;
 	}
 
 	/** Called by the config GUI's Test Animation button right before it closes itself. */

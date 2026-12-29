@@ -2,7 +2,6 @@ package com.raccoonmod.client;
 
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
-import net.minecraft.client.Minecraft;
 
 import static net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal;
 
@@ -23,7 +22,9 @@ public final class RaccoonCommands {
 	}
 
 	private static int openGui(FabricClientCommandSource source, RaccoonModClient mod) {
-		Minecraft.getInstance().gui.setScreen(new RaccoonConfigScreen(mod));
+		// The chat screen closes itself (setScreen(null)) right after sending a command, which would
+		// immediately dismiss a screen opened here. Defer the actual opening to the next client tick.
+		mod.requestConfigScreen();
 		return 1;
 	}
 }
