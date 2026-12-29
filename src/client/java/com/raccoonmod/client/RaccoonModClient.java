@@ -34,9 +34,12 @@ public final class RaccoonModClient implements ClientModInitializer {
 	private PriceRepository prices;
 	/** Set by the GUI's Test Animation button: reopen the config screen once the test is over. */
 	private boolean reopenGuiAfterTest;
-	/** Page and category state of the config screen, restored when it reopens after a test. */
-	private RaccoonConfigScreen.Page reopenPage = RaccoonConfigScreen.Page.ABOUT;
-	private boolean reopenMiscExpanded;
+	/**
+	 * Page and category state of the last config screen, restored when the screen opens again
+	 * (after a test or with /rm) during the same game session. Reset when the game restarts.
+	 */
+	private RaccoonConfigScreen.Page lastPage = RaccoonConfigScreen.Page.ABOUT;
+	private boolean lastMiscExpanded;
 	/** True once the queued test animation has actually started playing. */
 	private boolean testAnimationSeen;
 	/** Set by a command: the chat screen closes right after a command, so open the GUI on the next tick. */
@@ -69,7 +72,7 @@ public final class RaccoonModClient implements ClientModInitializer {
 		if (this.openConfigRequested) {
 			this.openConfigRequested = false;
 			if (client.player != null && client.gui.screen() == null) {
-				client.gui.setScreen(new RaccoonConfigScreen(this));
+				client.gui.setScreen(new RaccoonConfigScreen(this, this.lastPage, this.lastMiscExpanded));
 			}
 		}
 		if (!this.reopenGuiAfterTest) {
@@ -94,13 +97,19 @@ public final class RaccoonModClient implements ClientModInitializer {
 		if (this.testAnimationSeen) {
 			this.reopenGuiAfterTest = false;
 			this.testAnimationSeen = false;
-			client.gui.setScreen(new RaccoonConfigScreen(this, this.reopenPage, this.reopenMiscExpanded));
+			client.gui.setScreen(new RaccoonConfigScreen(this, this.lastPage, this.lastMiscExpanded));
 		}
 	}
 
 	/** Called by a command; the GUI is actually opened on the next client tick. */
 	void requestConfigScreen() {
 		this.openConfigRequested = true;
+	}
+
+	/** Remembers the page and category state of the GUI for the next opening in this session. */
+	void rememberScreenState(RaccoonConfigScreen.Page page, boolean miscExpanded) {
+		this.lastPage = page == null ? RaccoonConfigScreen.Page.ABOUT : page;
+		this.lastMiscExpanded = miscExpanded;
 	}
 
 	/** Called by the config GUI's Test Animation picker right before the screen closes itself. */
@@ -119,8 +128,7 @@ public final class RaccoonModClient implements ClientModInitializer {
 		if (this.manager.enqueue(event, icon, price)) {
 			this.reopenGuiAfterTest = true;
 			this.testAnimationSeen = false;
-			this.reopenPage = page == null ? RaccoonConfigScreen.Page.ABOUT : page;
-			this.reopenMiscExpanded = miscExpanded;
+			rememberScreenState(page, miscExpanded);
 		}
 	}
 

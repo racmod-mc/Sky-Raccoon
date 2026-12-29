@@ -365,6 +365,8 @@ public final class RaccoonConfigScreen extends Screen {
 	@Override
 	public void removed() {
 		flush();
+		// Keep the current page and category state so /rm reopens the same menu this session.
+		this.mod.rememberScreenState(this.page, this.miscExpanded);
 		super.removed();
 	}
 
