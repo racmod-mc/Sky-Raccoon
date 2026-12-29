@@ -12,6 +12,7 @@ import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.CycleButton;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
@@ -54,7 +55,7 @@ public final class RaccoonConfigScreen extends Screen {
 	private static final int CLOSE_SIZE = 14;
 	private static final int RARITY_ROW_HEIGHT = 14;
 	private static final int RARITY_LIST_MIN_WIDTH = 92;
-	private static final int TEST_ROW_HEIGHT = 14;
+	private static final int TEST_ROW_HEIGHT = 16;
 
 	/** Dark fill of the outer window frame; the two inner panels are pure black. */
 	private static final int COLOR_OUTER_BG = 0xFF0A0A0A;
@@ -172,7 +173,6 @@ public final class RaccoonConfigScreen extends Screen {
 		this.miscRowY = this.aboutRowY + CATEGORY_ROW_HEIGHT;
 		this.dropRowY = this.miscExpanded ? this.miscRowY + CATEGORY_ROW_HEIGHT : -1;
 		this.rarityOpen = false;
-		this.testMenuOpen = false;
 		// Close X button in the top-right corner of the outer frame's title bar.
 		this.closeX = this.rightX + this.rightWidth + OUTER_PADDING - CLOSE_SIZE - 4;
 		this.closeY = this.panelTop - TITLE_BAR_HEIGHT + 1;
@@ -201,6 +201,21 @@ public final class RaccoonConfigScreen extends Screen {
 		}
 
 		if (!isPageOpen()) {
+			return;
+		}
+
+		if (this.testMenuOpen) {
+			// Real buttons for the rarity picker: they draw above the panel and win mouse clicks.
+			int menuX = testMenuX();
+			int menuY = testMenuY();
+			int menuW = testMenuWidth();
+			DropTier[] tiers = DropTier.values();
+			for (int i = 0; i < tiers.length; i++) {
+				DropTier tier = tiers[i];
+				addRenderableWidget(Button.builder(Component.literal(tier.displayName()), button -> testAnimation(tier))
+						.bounds(menuX + 2, menuY + i * TEST_ROW_HEIGHT + 1, menuW - 4, TEST_ROW_HEIGHT - 2).build());
+			}
+			addActionButtons();
 			return;
 		}
 
@@ -238,12 +253,17 @@ public final class RaccoonConfigScreen extends Screen {
 
 		addRow(7, new VolumeSlider(controlX(7), controlY(7), w, h, config.volume));
 
-		// --- action buttons inside the settings panel ---
+		addActionButtons();
+	}
+
+	/** Action buttons at the bottom of the settings panel. */
+	private void addActionButtons() {
 		int buttonWidth = testButtonWidth();
 		int buttonX = this.rightX + 12;
 		addRenderableWidget(Button.builder(Component.literal("Test Animation"), button -> {
 			this.testMenuOpen = !this.testMenuOpen;
 			this.rarityOpen = false;
+			rebuildWidgets();
 		}).bounds(buttonX, this.actionY, buttonWidth, ROW_HEIGHT).build());
 		addRenderableWidget(Button.builder(Component.literal("Refresh Prices"), button -> refreshPrices())
 				.bounds(buttonX + buttonWidth + 4, this.actionY, buttonWidth, ROW_HEIGHT).build());
@@ -312,6 +332,10 @@ public final class RaccoonConfigScreen extends Screen {
 		// The client queues the test drop and reopens the screen on the same page once it is over.
 		this.mod.playTestAndReopen(tier, this.page, this.miscExpanded);
 		this.minecraft.gui.setScreen(null);
+		if (this.minecraft.gui.screen() instanceof ChatScreen) {
+			// setScreen(null) can hand the chat screen back in 26.3; close it so the test is visible.
+			this.minecraft.gui.setScreen(null);
+		}
 	}
 
 	private void refreshPrices() {
@@ -384,28 +408,28 @@ public final class RaccoonConfigScreen extends Screen {
 			double x = event.x();
 			double y = event.y();
 			if (this.rarityOpen && this.rarityButton != null) {
-				if (insideRarityList(x, y)) {
+				if (insideRarityList(x, y) && !insideActionRow(x, y)) {
 					int index = (int) ((y - rarityListY()) / RARITY_ROW_HEIGHT);
 					toggleRarity(DropTier.itemTiers().get(index));
 					return true;
 				}
 				if (!insideRarityButton(x, y)) {
-					// Click outside the open dropdown only closes it.
+					// Click outside the open dropdown only closes it, except on an action button:
+					// the dropdown closes and the button click still goes through.
 					this.rarityOpen = false;
-					return true;
+					if (!insideActionRow(x, y)) {
+						return true;
+					}
 				}
 			}
 			if (this.testMenuOpen) {
-				int item = testMenuItemAt(x, y);
-				if (item >= 0) {
+				if (!insideTestPopup(x, y) && !insideTestButton(x, y)) {
+					// Click outside the open picker closes it; action buttons still get the click.
 					this.testMenuOpen = false;
-					testAnimation(DropTier.values()[item]);
-					return true;
-				}
-				if (!insideTestButton(x, y)) {
-					// Click outside the open picker only closes it.
-					this.testMenuOpen = false;
-					return true;
+					rebuildWidgets();
+					if (!insideActionRow(x, y)) {
+						return true;
+					}
 				}
 			}
 			if (x >= this.closeX && x < this.closeX + CLOSE_SIZE
@@ -519,31 +543,22 @@ public final class RaccoonConfigScreen extends Screen {
 				&& y >= this.actionY && y < this.actionY + ROW_HEIGHT;
 	}
 
-	private int testMenuItemAt(double x, double y) {
-		int menuX = testMenuX();
-		int menuY = testMenuY();
-		if (x < menuX || x >= menuX + testMenuWidth() || y < menuY) {
-			return -1;
-		}
-		int index = (int) ((y - menuY) / TEST_ROW_HEIGHT);
-		return index >= 0 && index < DropTier.values().length ? index : -1;
+	private boolean insideActionRow(double x, double y) {
+		int left = this.rightX + 12;
+		int right = left + 3 * testButtonWidth() + 8;
+		return x >= left && x < right && y >= this.actionY && y < this.actionY + ROW_HEIGHT;
 	}
 
-	private void drawTestDropdown(GuiGraphicsExtractor g, int mouseX, int mouseY) {
-		DropTier[] tiers = DropTier.values();
-		int x = testMenuX();
-		int y = testMenuY();
-		int width = testMenuWidth();
-		int height = tiers.length * TEST_ROW_HEIGHT;
-		drawFrame(g, x, y, width, height, 2, COLOR_OUTER_BG);
-		for (int i = 0; i < tiers.length; i++) {
-			DropTier tier = tiers[i];
-			int rowY = y + i * TEST_ROW_HEIGHT;
-			if (mouseX >= x && mouseX < x + width && mouseY >= rowY && mouseY < rowY + TEST_ROW_HEIGHT) {
-				g.fill(x + 1, rowY, x + width - 1, rowY + TEST_ROW_HEIGHT, 0x30FFFFFF);
-			}
-			g.text(this.font, tier.displayName(), x + 6, rowY + 3, 0xFF000000 | tier.accentColor(), true);
-		}
+	private boolean insideTestPopup(double x, double y) {
+		int menuX = testMenuX();
+		int menuY = testMenuY();
+		return x >= menuX && x < menuX + testMenuWidth()
+				&& y >= menuY && y < menuY + DropTier.values().length * TEST_ROW_HEIGHT;
+	}
+
+	private void drawTestPopupFrame(GuiGraphicsExtractor g) {
+		drawFrame(g, testMenuX(), testMenuY(), testMenuWidth(),
+				DropTier.values().length * TEST_ROW_HEIGHT, 2, COLOR_OUTER_BG);
 	}
 
 	private void drawRarityDropdown(GuiGraphicsExtractor g, int mouseX, int mouseY) {
@@ -655,13 +670,14 @@ public final class RaccoonConfigScreen extends Screen {
 			g.centeredText(this.font, "Pick a subcategory on the left.", center, centerY + 10, COLOR_MUTED);
 		}
 
+		if (this.testMenuOpen) {
+			// Dark backing behind the picker buttons, drawn before the widgets so they sit on top.
+			drawTestPopupFrame(g);
+		}
 		// Widgets are drawn on top of the panel, like in any vanilla screen.
 		super.extractRenderState(g, mouseX, mouseY, partialTick);
 		if (this.rarityOpen && this.rarityButton != null) {
 			drawRarityDropdown(g, mouseX, mouseY);
-		}
-		if (this.testMenuOpen) {
-			drawTestDropdown(g, mouseX, mouseY);
 		}
 	}
 

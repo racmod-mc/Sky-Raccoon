@@ -24,8 +24,10 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
@@ -52,6 +54,8 @@ public final class ItemIcons {
 	private static final String PET_HEADS_RESOURCE = "/assets/raccoonmod/skyblock_pets.tsv";
 	/** Lower-case pet name → player-head skin hash, from the bundled pet table. */
 	private static final Map<String, String> PET_SKINS = loadPetSkins();
+	/** Pet base names as written in the bundled table (without the " Pet" suffix). */
+	private static final List<String> PET_NAMES = loadPetNames();
 
 	private ItemIcons() {
 	}
@@ -78,6 +82,35 @@ public final class ItemIcons {
 			// Missing or unreadable table: pets fall back to the keyword icons below.
 		}
 		return Map.copyOf(skins);
+	}
+
+	private static List<String> loadPetNames() {
+		List<String> names = new ArrayList<>();
+		try (InputStream in = ItemIcons.class.getResourceAsStream(PET_HEADS_RESOURCE)) {
+			if (in == null) {
+				return List.of();
+			}
+			try (BufferedReader reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
+				String line;
+				while ((line = reader.readLine()) != null) {
+					if (line.isBlank() || line.charAt(0) == '#') {
+						continue;
+					}
+					String[] parts = line.split("\t");
+					if (parts.length >= 2 && !parts[0].isBlank() && !parts[1].isBlank()) {
+						names.add(parts[0].trim());
+					}
+				}
+			}
+		} catch (IOException ignored) {
+			// Missing or unreadable table: the Test Animation picker uses its fallback pet names.
+		}
+		return List.copyOf(names);
+	}
+
+	/** Pet base names known from the bundled table, for random Test Animation picks. */
+	static List<String> petNames() {
+		return PET_NAMES;
 	}
 
 	/** Resolves the icon of a parsed drop. */

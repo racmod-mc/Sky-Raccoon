@@ -49,10 +49,11 @@ expanded by clicking it, and clicking **Drop Animations** opens or closes its se
 - **Value filter** (`ON` / `OFF`) and **Minimum value (coins)**: only drops worth strictly more than
   this amount trigger the animation; unknown prices are ignored while the filter is active.
 - **Volume**: vanilla slider from 0% to 100%.
-- **Test Animation**: saves the config, temporarily closes the GUI, plays the test animation
-  (`CRAZY RARE DROP! Overflux Capacitor`, with its real icon and resolved price) and automatically
-  reopens the GUI once the animation has finished. Opening another screen (chat, inventory, pause…)
-  during the test cancels the automatic reopening.
+- **Test Animation**: opens a list of rarities (`Rare` up to `RNGesus`, plus `Pet` and `Dye`). A
+  click on a rarity saves the config, temporarily closes the GUI, plays the test animation with a
+  random real item of that rarity (random pet or dye for those tiers, real icon and resolved price)
+  and automatically reopens the GUI on the same page once the animation has finished. Opening
+  another screen (chat, inventory, pause…) during the test cancels the automatic reopening.
 - **Refresh Prices** / **Refresh Items**: force a background refresh from the Hypixel API.
 - A status line at the bottom shows the loaded price / item counts and the result of the last action.
 

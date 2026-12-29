@@ -4,6 +4,7 @@ import com.raccoonmod.config.RaccoonConfig;
 import com.raccoonmod.drop.DropEvent;
 import com.raccoonmod.drop.DropParser;
 import com.raccoonmod.drop.DropTier;
+import com.raccoonmod.drop.TestDrops;
 import com.raccoonmod.prices.ItemPrice;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -12,12 +13,14 @@ import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.Random;
 
 /**
  * Client entrypoint of RaccoonMod: loads the config, watches the chat for Hypixel SkyBlock
@@ -44,6 +47,8 @@ public final class RaccoonModClient implements ClientModInitializer {
 	private boolean testAnimationSeen;
 	/** Set by a command: the chat screen closes right after a command, so open the GUI on the next tick. */
 	private boolean openConfigRequested;
+	/** Random source for the Test Animation item picker. */
+	private final Random testRandom = new Random();
 
 	@Override
 	public void onInitializeClient() {
@@ -77,6 +82,10 @@ public final class RaccoonModClient implements ClientModInitializer {
 		}
 		if (!this.reopenGuiAfterTest) {
 			return;
+		}
+		// setScreen(null) can hand the chat screen back in 26.3; close it so the test is visible.
+		if (!this.testAnimationSeen && client.gui.screen() instanceof ChatScreen) {
+			client.gui.setScreen(null);
 		}
 		// While the test plays, the GUI must stay closed. If the player opens another screen
 		// (chat, inventory, pause...) in the meantime, give up on reopening so we never fight them.
@@ -115,11 +124,7 @@ public final class RaccoonModClient implements ClientModInitializer {
 	/** Called by the config GUI's Test Animation picker right before the screen closes itself. */
 	void playTestAndReopen(DropTier tier, RaccoonConfigScreen.Page page, boolean miscExpanded) {
 		DropTier testedTier = tier == null ? DropTier.CRAZY_RARE : tier;
-		String itemName = switch (testedTier) {
-			case PET -> "Golden Dragon Pet";
-			case DYE -> "Carmine Dye";
-			default -> "Overflux Capacitor";
-		};
+		String itemName = TestDrops.pick(testedTier, ItemIcons.petNames(), this.testRandom);
 		DropEvent event = new DropEvent(itemName, testedTier);
 		ItemStack icon = ItemIcons.resolve(event, this.items);
 		ItemPrice price = this.prices.find(this.items.index(), event.itemName()).orElse(null);
