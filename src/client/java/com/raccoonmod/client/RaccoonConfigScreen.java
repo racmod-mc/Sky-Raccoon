@@ -4,6 +4,8 @@ import com.raccoonmod.config.RaccoonConfig;
 import com.raccoonmod.drop.DropTier;
 import com.raccoonmod.prices.ItemPrice;
 import com.raccoonmod.prices.PriceBook;
+import net.fabricmc.loader.api.FabricLoader;
+import net.fabricmc.loader.api.ModContainer;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.AbstractWidget;
@@ -21,9 +23,10 @@ import java.util.function.Consumer;
  * MoulConfig style: a dark screen, a "Categories" list on the left with expandable submenus, and a
  * bordered settings panel on the right with a placeholder until a submenu is chosen.
  *
- * <p>The only category is Miscellaneous, with the Drop Animations submenu. Clicking Miscellaneous
- * collapses or expands it; clicking Drop Animations opens or closes its settings page. {@code Esc}
- * (or the Done button) closes the whole screen.</p>
+ * <p>The sidebar lists two categories: About (selected by default, shows the mod name and its
+ * version) and Miscellaneous, with the Drop Animations submenu. Clicking Miscellaneous collapses
+ * or expands it; clicking Drop Animations opens or closes its settings page. {@code Esc} (or the
+ * Done button) closes the whole screen.</p>
  *
  * <p>The layout adapts to the GUI size: on tall windows the eight settings are a single column
  * (label on the left, widget on the right); on short windows (for example 427x240 at GUI scale 2)
@@ -74,6 +77,7 @@ public final class RaccoonConfigScreen extends Screen {
 	private int rowsTop;
 	private int actionY;
 	private int statusY;
+	private int aboutRowY;
 	private int miscRowY;
 	private int dropRowY = -1;
 	/** Single-column layout when the window is tall enough, two compact columns otherwise. */
@@ -89,19 +93,34 @@ public final class RaccoonConfigScreen extends Screen {
 	/** True while the slider or the value field holds a change not written to disk yet. */
 	private boolean dirty;
 
+	private final String modName;
+	private final String modVersion;
+
+	/** The right panel shows exactly one page, or the placeholder when none is selected. */
+	private enum Page { ABOUT, NONE, DROP_ANIMATIONS }
+
 	/** The Miscellaneous category is expanded in the sidebar. */
 	private boolean miscExpanded = true;
-	/** The Drop Animations page is open; clicking its entry again closes the page. */
-	private boolean dropAnimationsOpen = true;
+	/** The page shown on the right; About is selected when the screen opens. */
+	private Page page = Page.ABOUT;
 
 	public RaccoonConfigScreen(RaccoonModClient mod) {
 		super(Component.literal("RaccoonMod"));
 		this.mod = mod;
 		this.status = summary();
+		String name = "RaccoonMod";
+		String version = "dev";
+		ModContainer container = FabricLoader.getInstance().getModContainer(RaccoonModClient.MOD_ID).orElse(null);
+		if (container != null) {
+			name = container.getMetadata().getName();
+			version = container.getMetadata().getVersion().getFriendlyString();
+		}
+		this.modName = name;
+		this.modVersion = version;
 	}
 
 	private boolean isPageOpen() {
-		return this.miscExpanded && this.dropAnimationsOpen;
+		return this.page == Page.DROP_ANIMATIONS;
 	}
 
 	@Override
@@ -114,7 +133,8 @@ public final class RaccoonConfigScreen extends Screen {
 		this.rightWidth = Math.max(120, this.width - this.rightX - 12);
 		this.panelTop = 30;
 		this.panelBottom = Math.max(this.panelTop + 60, this.height - 30);
-		this.miscRowY = this.panelTop + 26;
+		this.aboutRowY = this.panelTop + 26;
+		this.miscRowY = this.aboutRowY + CATEGORY_ROW_HEIGHT;
 		this.dropRowY = this.miscExpanded ? this.miscRowY + CATEGORY_ROW_HEIGHT : -1;
 
 		// The single-column page needs ~260 px inside the panel; short windows (such as
@@ -323,13 +343,18 @@ public final class RaccoonConfigScreen extends Screen {
 		if (event.button() == 0) {
 			double x = event.x();
 			double y = event.y();
+			if (insideRow(x, y, this.aboutRowY)) {
+				this.page = this.page == Page.ABOUT ? Page.NONE : Page.ABOUT;
+				rebuildWidgets();
+				return true;
+			}
 			if (insideRow(x, y, this.miscRowY)) {
 				this.miscExpanded = !this.miscExpanded;
 				rebuildWidgets();
 				return true;
 			}
 			if (this.dropRowY >= 0 && insideRow(x, y, this.dropRowY)) {
-				this.dropAnimationsOpen = !this.dropAnimationsOpen;
+				this.page = this.page == Page.DROP_ANIMATIONS ? Page.NONE : Page.DROP_ANIMATIONS;
 				rebuildWidgets();
 				return true;
 			}
@@ -355,6 +380,14 @@ public final class RaccoonConfigScreen extends Screen {
 		int leftCenter = this.leftX + this.leftWidth / 2;
 		g.centeredText(this.font, "Categories", leftCenter, this.panelTop + 9, COLOR_PURPLE);
 
+		boolean aboutHovered = isMouseOver(mouseX, mouseY, this.aboutRowY);
+		if (aboutHovered) {
+			g.fill(this.leftX + 2, this.aboutRowY, this.leftX + this.leftWidth - 2,
+					this.aboutRowY + CATEGORY_ROW_HEIGHT, 0x30FFFFFF);
+		}
+		g.centeredText(this.font, "About", leftCenter, this.aboutRowY + 6,
+				this.page == Page.ABOUT ? COLOR_AQUA : COLOR_TEXT);
+
 		boolean miscHovered = isMouseOver(mouseX, mouseY, this.miscRowY);
 		g.text(this.font, this.miscExpanded ? "▼" : "▶", this.leftX + 10, this.miscRowY + 6,
 				COLOR_TEXT, true);
@@ -371,14 +404,25 @@ public final class RaccoonConfigScreen extends Screen {
 						this.dropRowY + CATEGORY_ROW_HEIGHT, 0x30FFFFFF);
 			}
 			g.text(this.font, "Drop Animations", this.leftX + 24, this.dropRowY + 6,
-					this.dropAnimationsOpen ? COLOR_AQUA : COLOR_GRAY, true);
+					this.page == Page.DROP_ANIMATIONS ? COLOR_AQUA : COLOR_GRAY, true);
 		}
 
 		// --- right panel: settings ---
 		drawPanel(g, this.rightX, this.panelTop, this.rightWidth, this.panelBottom - this.panelTop);
-		g.text(this.font, "Drop Animations settings.", this.rightX + 10, this.panelTop + 8, COLOR_MUTED);
+		String header = switch (this.page) {
+			case ABOUT -> "About.";
+			case DROP_ANIMATIONS -> "Drop Animations settings.";
+			case NONE -> "Miscellaneous settings.";
+		};
+		g.text(this.font, header, this.rightX + 10, this.panelTop + 8, COLOR_MUTED);
 
-		if (isPageOpen()) {
+		if (this.page == Page.ABOUT) {
+			int center = this.rightX + this.rightWidth / 2;
+			int centerY = (this.panelTop + this.panelBottom) / 2;
+			float nameScale = Math.min(2.0F, Math.max(1.0F, (this.rightWidth - 16.0F) / Math.max(1, this.font.width(this.modName))));
+			scaledText(g, this.modName, center, centerY - 12, COLOR_TEXT, nameScale);
+			g.centeredText(this.font, "Version " + this.modVersion, center, centerY + 12, COLOR_AQUA);
+		} else if (isPageOpen()) {
 			String[] labels = this.compact ? LABELS_COMPACT : LABELS_FULL;
 			for (int row = 0; row < ROW_COUNT; row++) {
 				if (this.compact) {
