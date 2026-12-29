@@ -159,13 +159,52 @@ class RaccoonConfigTest {
 
 		config.enabled = true;
 		config.minimumRarity = DropTier.CRAZY_RARE;
+		config.itemRarities = null; // legacy threshold re-derives the selection until it is set
 		assertFalse(config.accepts(drop(DropTier.RARE)));
 		assertFalse(config.accepts(drop(DropTier.LEGENDARY)));
-		assertFalse(config.accepts(drop(DropTier.PET)));
 		assertTrue(config.accepts(drop(DropTier.CRAZY_RARE)));
 		assertTrue(config.accepts(drop(DropTier.INSANE)));
 		assertTrue(config.accepts(drop(DropTier.RNGESUS)));
+		// Pets and dyes are not part of the item rarity filter, their own toggles decide.
+		assertTrue(config.accepts(drop(DropTier.PET)));
 		assertTrue(config.accepts(drop(DropTier.DYE)));
+		config.includePets = false;
+		assertFalse(config.accepts(drop(DropTier.PET)));
+	}
+
+	@Test
+	void itemRaritiesCanBeCheckedIndividually() {
+		RaccoonConfig config = new RaccoonConfig();
+		assertEquals(DropTier.itemTiers().size(), config.itemRarities().size());
+		assertFalse(config.itemRarities().contains(DropTier.PET));
+		assertFalse(config.itemRarities().contains(DropTier.DYE));
+
+		config.itemRarities().remove(DropTier.RARE);
+		config.itemRarities().remove(DropTier.LEGENDARY);
+		assertFalse(config.accepts(drop(DropTier.RARE)));
+		assertFalse(config.accepts(drop(DropTier.LEGENDARY)));
+		assertTrue(config.accepts(drop(DropTier.VERY_RARE)));
+		assertTrue(config.accepts(drop(DropTier.CRAZY_RARE)));
+		// Pets and dyes still play when their own toggle is on.
+		assertTrue(config.accepts(drop(DropTier.PET)));
+		assertTrue(config.accepts(drop(DropTier.DYE)));
+		// Unchecking everything silences item drops only.
+		config.itemRarities().clear();
+		assertFalse(config.accepts(drop(DropTier.RNGESUS)));
+		assertTrue(config.accepts(drop(DropTier.PET)));
+		assertTrue(config.accepts(drop(DropTier.DYE)));
+	}
+
+	@Test
+	void legacyMinimumRarityBecomesSelectedItemRarities(@TempDir Path dir) throws IOException {
+		Path file = dir.resolve("raccoonmod.json");
+		Files.writeString(file, "{\"minimumRarity\": \"CRAZY_RARE\"}", StandardCharsets.UTF_8);
+		RaccoonConfig config = RaccoonConfig.load(file);
+		assertFalse(config.itemRarities().contains(DropTier.RARE));
+		assertTrue(config.itemRarities().contains(DropTier.CRAZY_RARE));
+		assertTrue(config.itemRarities().contains(DropTier.RNGESUS));
+		assertFalse(config.itemRarities().contains(DropTier.PET));
+		assertFalse(config.itemRarities().contains(DropTier.DYE));
 	}
 
 	@Test

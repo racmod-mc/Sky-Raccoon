@@ -1,5 +1,6 @@
 package com.raccoonmod.drop;
 
+import java.util.List;
 import java.util.Locale;
 
 /**
@@ -16,6 +17,9 @@ public enum DropTier {
 	INSANE("INSANE DROP!", "Insane", 40, 0xFF3B5C, 0xFFA3B1, 5.6F, 2.00F),
 	RNGESUS("PRAY TO RNGESUS DROP!", "RNGesus", 45, 0xAA00AA, 0xEE8CFF, 6.0F, 2.30F),
 	DYE("WOW! DYE!", "Dye", 60, 0xFF5FD0, 0x66E5FF, 6.2F, 2.50F);
+
+	/** Tiers of item drops; pets and dyes have their own include toggles in the config. */
+	private static final List<DropTier> ITEM_TIERS = List.of(RARE, VERY_RARE, LEGENDARY, CRAZY_RARE, INSANE, RNGESUS);
 
 	private final String label;
 	private final String displayName;
@@ -72,6 +76,11 @@ public enum DropTier {
 
 	public boolean atLeast(DropTier other) {
 		return other == null || this.order >= other.order;
+	}
+
+	/** The item rarity tiers selectable in the config GUI (Rare up to RNGesus, no Pet or Dye). */
+	public static List<DropTier> itemTiers() {
+		return ITEM_TIERS;
 	}
 
 	/**

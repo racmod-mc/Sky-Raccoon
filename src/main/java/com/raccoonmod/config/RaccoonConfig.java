@@ -12,6 +12,8 @@ import java.io.Reader;
 import java.io.Writer;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.LinkedHashSet;
+import java.util.Set;
 
 /**
  * The JSON configuration of RaccoonMod ({@code config/raccoonmod.json}).
@@ -27,8 +29,18 @@ public final class RaccoonConfig {
 	/** Master switch. When false nothing is triggered, but the GUI's Test Animation button still works. */
 	public boolean enabled = true;
 
-	/** Drops of a lower rarity than this are ignored. */
+	/**
+	 * Legacy rarity threshold, kept for old config files. When {@link #itemRarities} is absent it
+	 * is converted to every item tier at or above this one.
+	 */
 	public DropTier minimumRarity = DropTier.RARE;
+
+	/**
+	 * Item rarity tiers that trigger the animation. {@code null} means "not set yet": it is then
+	 * derived from {@link #minimumRarity}. Pet and Dye are never stored here, they follow
+	 * {@link #includePets} and {@link #includeDyes}.
+	 */
+	public Set<DropTier> itemRarities;
 
 	/** Play the animation for "PET DROP! ..." messages. */
 	public boolean includePets = true;
@@ -96,11 +108,28 @@ public final class RaccoonConfig {
 		}
 	}
 
+	/** The selected item rarity tiers, derived from the legacy threshold on first use. */
+	public Set<DropTier> itemRarities() {
+		if (itemRarities == null) {
+			itemRarities = new LinkedHashSet<>();
+			DropTier minimum = minimumRarity == null ? DropTier.RARE : minimumRarity;
+			for (DropTier tier : DropTier.itemTiers()) {
+				if (tier.order() >= minimum.order()) {
+					itemRarities.add(tier);
+				}
+			}
+		} else {
+			itemRarities.removeIf(tier -> tier == null || !DropTier.itemTiers().contains(tier));
+		}
+		return itemRarities;
+	}
+
 	/** Clamps out-of-range values that may come from a hand-edited file. */
 	public void normalize() {
 		if (minimumRarity == null) {
 			minimumRarity = DropTier.RARE;
 		}
+		itemRarities();
 		if (Float.isNaN(volume) || volume < 0.0F) {
 			volume = 0.0F;
 		} else if (volume > 1.0F) {
@@ -122,24 +151,23 @@ public final class RaccoonConfig {
 		return price != null && price.isAbove(minimumValue);
 	}
 
-	/** Whether this drop should trigger the animation under the current settings (enabled, rarity, toggles). */
+	/**
+	 * Whether this drop should trigger the animation under the current settings. Pets and dyes
+	 * only follow their own include toggles; the item rarity selection applies to items only.
+	 */
 	public boolean accepts(DropEvent event) {
 		if (!enabled || event == null) {
 			return false;
 		}
-		DropTier minimum = minimumRarity == null ? DropTier.RARE : minimumRarity;
-		if (!event.tier().atLeast(minimum)) {
-			return false;
+		if (event.tier() == DropTier.PET) {
+			return includePets;
 		}
-		if (event.tier() == DropTier.PET && !includePets) {
-			return false;
-		}
-		if (event.source() == DropEvent.Source.DYE && !includeDyes) {
-			return false;
+		if (event.tier() == DropTier.DYE || event.source() == DropEvent.Source.DYE) {
+			return includeDyes;
 		}
 		if (event.source() == DropEvent.Source.CROP_FEVER && !includeCrops) {
 			return false;
 		}
-		return true;
+		return itemRarities().contains(event.tier());
 	}
 }

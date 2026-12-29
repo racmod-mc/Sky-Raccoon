@@ -159,6 +159,7 @@ Just like the icons, prices work offline and update themselves:
 {
   "enabled": true,
   "minimumRarity": "RARE",
+  "itemRarities": ["RARE", "VERY_RARE", "LEGENDARY", "CRAZY_RARE", "INSANE", "RNGESUS"],
   "includePets": true,
   "includeDyes": true,
   "includeCrops": true,
@@ -169,7 +170,8 @@ Just like the icons, prices work offline and update themselves:
 ```
 
 - `enabled`: master switch (the **Test Animation** button still works when disabled).
-- `minimumRarity`: name of a tier (`RARE`, `PET`, `VERY_RARE`, `LEGENDARY`, `CRAZY_RARE`, `INSANE`, `RNGESUS`, `DYE`).
+- `itemRarities`: item tiers that trigger the animation (`RARE`, `VERY_RARE`, `LEGENDARY`, `CRAZY_RARE`, `INSANE`, `RNGESUS`). Pets and dyes are not affected by this list.
+- `minimumRarity`: legacy single-tier threshold, used only to fill `itemRarities` when an older config file has no `itemRarities`.
 - `includePets`, `includeDyes`, `includeCrops`: filters by message type.
 - `volume`: sound volume between `0.0` and `1.0`.
 - `filterByValue`: enables the value filter (default `true`).

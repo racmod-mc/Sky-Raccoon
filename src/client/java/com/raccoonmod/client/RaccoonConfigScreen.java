@@ -16,6 +16,7 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 
+import java.util.Set;
 import java.util.function.Consumer;
 
 /**
@@ -51,6 +52,8 @@ public final class RaccoonConfigScreen extends Screen {
 	private static final int OUTER_PADDING = 6;
 	private static final int TITLE_BAR_HEIGHT = 18;
 	private static final int CLOSE_SIZE = 14;
+	private static final int RARITY_ROW_HEIGHT = 14;
+	private static final int RARITY_LIST_MIN_WIDTH = 92;
 
 	/** Dark fill of the outer window frame; the two inner panels are pure black. */
 	private static final int COLOR_OUTER_BG = 0xFF0A0A0A;
@@ -68,11 +71,11 @@ public final class RaccoonConfigScreen extends Screen {
 	private static final int COLOR_RED = 0xFFFF5555;
 
 	private static final String[] LABELS_FULL = {
-			"Animation", "Minimum rarity", "Pets", "Dyes", "Crops", "Value filter",
+			"Animation", "Item rarities", "Pets", "Dyes", "Crops", "Value filter",
 			"Minimum value (coins)", "Volume"
 	};
 	private static final String[] LABELS_COMPACT = {
-			"Animation", "Minimum rarity", "Pets", "Dyes", "Crops", "Value filter",
+			"Animation", "Rarities", "Pets", "Dyes", "Crops", "Value filter",
 			"Min value (coins)", "Volume"
 	};
 
@@ -101,6 +104,9 @@ public final class RaccoonConfigScreen extends Screen {
 	private int cellHeight;
 
 	private EditBox minimumValueBox;
+	private Button rarityButton;
+	/** True while the item rarity checklist dropdown is open. */
+	private boolean rarityOpen;
 	private Component status;
 	private int statusColor = COLOR_MUTED;
 	/** True while the slider or the value field holds a change not written to disk yet. */
@@ -130,6 +136,7 @@ public final class RaccoonConfigScreen extends Screen {
 		}
 		this.modName = name;
 		this.modVersion = version;
+		this.mod.config().itemRarities();
 	}
 
 	private boolean isPageOpen() {
@@ -154,6 +161,7 @@ public final class RaccoonConfigScreen extends Screen {
 		this.aboutRowY = this.panelTop + 26;
 		this.miscRowY = this.aboutRowY + CATEGORY_ROW_HEIGHT;
 		this.dropRowY = this.miscExpanded ? this.miscRowY + CATEGORY_ROW_HEIGHT : -1;
+		this.rarityOpen = false;
 		// Close X button in the top-right corner of the outer frame's title bar.
 		this.closeX = this.rightX + this.rightWidth + OUTER_PADDING - CLOSE_SIZE - 4;
 		this.closeY = this.panelTop - TITLE_BAR_HEIGHT + 1;
@@ -190,14 +198,10 @@ public final class RaccoonConfigScreen extends Screen {
 		int h = this.widgetHeight;
 		addRow(0, onOffButton(controlX(0), controlY(0), w, h, config.enabled,
 				value -> config.enabled = value));
-		addRow(1, CycleButton.<DropTier>builder(
-						tier -> Component.literal(tier.displayName()), config.minimumRarity)
-				.withValues(DropTier.values())
-				.create(controlX(1), controlY(1), w, h, Component.literal("Minimum rarity"),
-						(button, tier) -> {
-							config.minimumRarity = tier;
-							saveNow();
-						}));
+		this.rarityButton = Button.builder(Component.literal(raritySummary()),
+				button -> this.rarityOpen = !this.rarityOpen)
+				.bounds(controlX(1), controlY(1), w, h).build();
+		addRow(1, this.rarityButton);
 		addRow(2, onOffButton(controlX(2), controlY(2), w, h, config.includePets,
 				value -> config.includePets = value));
 		addRow(3, onOffButton(controlX(3), controlY(3), w, h, config.includeDyes,
@@ -258,6 +262,7 @@ public final class RaccoonConfigScreen extends Screen {
 	private CycleButton<Boolean> onOffButton(int x, int y, int width, int height, boolean initial,
 			Consumer<Boolean> setter) {
 		return CycleButton.onOffBuilder(initial)
+				.displayState(CycleButton.DisplayState.VALUE)
 				.create(x, y, width, height, Component.empty(), (button, value) -> {
 					setter.accept(value);
 					saveNow();
@@ -360,6 +365,18 @@ public final class RaccoonConfigScreen extends Screen {
 		if (event.button() == 1) {
 			double x = event.x();
 			double y = event.y();
+			if (this.rarityOpen && this.rarityButton != null) {
+				if (insideRarityList(x, y)) {
+					int index = (int) ((y - rarityListY()) / RARITY_ROW_HEIGHT);
+					toggleRarity(DropTier.itemTiers().get(index));
+					return true;
+				}
+				if (!insideRarityButton(x, y)) {
+					// Click outside the open dropdown only closes it.
+					this.rarityOpen = false;
+					return true;
+				}
+			}
 			if (x >= this.closeX && x < this.closeX + CLOSE_SIZE
 					&& y >= this.closeY && y < this.closeY + CLOSE_SIZE) {
 				onClose();
@@ -390,6 +407,77 @@ public final class RaccoonConfigScreen extends Screen {
 	private boolean insideRow(double x, double y, int rowY) {
 		return x >= this.leftX && x < this.leftX + this.leftWidth
 				&& y >= rowY && y < rowY + CATEGORY_ROW_HEIGHT;
+	}
+
+	// ------------------------------------------------------------------ item rarities dropdown
+
+	private int rarityListWidth() {
+		return Math.max(this.rarityButton.getWidth(), RARITY_LIST_MIN_WIDTH);
+	}
+
+	private int rarityListX() {
+		return Math.max(this.rightX + 4,
+				Math.min(this.rarityButton.getX(), this.rightX + this.rightWidth - rarityListWidth() - 4));
+	}
+
+	private int rarityListY() {
+		int below = this.rarityButton.getY() + this.rarityButton.getHeight();
+		int height = DropTier.itemTiers().size() * RARITY_ROW_HEIGHT;
+		return Math.max(this.panelTop + 2, Math.min(below, this.panelBottom - height - 4));
+	}
+
+	private boolean insideRarityButton(double x, double y) {
+		return x >= this.rarityButton.getX() && x < this.rarityButton.getX() + this.rarityButton.getWidth()
+				&& y >= this.rarityButton.getY() && y < this.rarityButton.getY() + this.rarityButton.getHeight();
+	}
+
+	private boolean insideRarityList(double x, double y) {
+		int listX = rarityListX();
+		int listY = rarityListY();
+		return x >= listX && x < listX + rarityListWidth()
+				&& y >= listY && y < listY + DropTier.itemTiers().size() * RARITY_ROW_HEIGHT;
+	}
+
+	private void toggleRarity(DropTier tier) {
+		Set<DropTier> selected = this.mod.config().itemRarities();
+		if (!selected.remove(tier)) {
+			selected.add(tier);
+		}
+		this.rarityButton.setMessage(Component.literal(raritySummary()));
+		saveNow();
+	}
+
+	private String raritySummary() {
+		Set<DropTier> selected = this.mod.config().itemRarities();
+		if (selected.size() >= DropTier.itemTiers().size()) {
+			return "All";
+		}
+		if (selected.isEmpty()) {
+			return "None";
+		}
+		if (selected.size() == 1) {
+			return selected.iterator().next().displayName();
+		}
+		return selected.size() + " selected";
+	}
+
+	private void drawRarityDropdown(GuiGraphicsExtractor g, int mouseX, int mouseY) {
+		int x = rarityListX();
+		int y = rarityListY();
+		int width = rarityListWidth();
+		int height = DropTier.itemTiers().size() * RARITY_ROW_HEIGHT;
+		drawFrame(g, x, y, width, height, 2, COLOR_OUTER_BG);
+		Set<DropTier> selected = this.mod.config().itemRarities();
+		for (int i = 0; i < DropTier.itemTiers().size(); i++) {
+			DropTier tier = DropTier.itemTiers().get(i);
+			int rowY = y + i * RARITY_ROW_HEIGHT;
+			if (mouseX >= x && mouseX < x + width && mouseY >= rowY && mouseY < rowY + RARITY_ROW_HEIGHT) {
+				g.fill(x + 1, rowY, x + width - 1, rowY + RARITY_ROW_HEIGHT, 0x30FFFFFF);
+			}
+			boolean checked = selected.contains(tier);
+			String label = (checked ? "[x] " : "[ ] ") + tier.displayName();
+			g.text(this.font, label, x + 5, rowY + 3, checked ? COLOR_AQUA : COLOR_TEXT, true);
+		}
 	}
 
 	// ------------------------------------------------------------------ rendering
@@ -490,6 +578,9 @@ public final class RaccoonConfigScreen extends Screen {
 
 		// Widgets are drawn on top of the panel, like in any vanilla screen.
 		super.extractRenderState(g, mouseX, mouseY, partialTick);
+		if (this.rarityOpen && this.rarityButton != null) {
+			drawRarityDropdown(g, mouseX, mouseY);
+		}
 	}
 
 	private void drawPanel(GuiGraphicsExtractor g, int x, int y, int width, int height) {
