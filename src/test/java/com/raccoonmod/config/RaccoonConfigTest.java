@@ -103,6 +103,26 @@ class RaccoonConfigTest {
 	}
 
 	@Test
+	void levelUpDefaultsAndSoundNormalisation(@TempDir Path dir) throws IOException {
+		Path file = dir.resolve("raccoonmod.json");
+		RaccoonConfig config = RaccoonConfig.load(file);
+		assertTrue(config.levelUpAnimation);
+		assertEquals(RaccoonConfig.DEFAULT_LEVEL_UP_SOUND, config.levelUpSound);
+
+		config.levelUpAnimation = false;
+		config.levelUpSound = "  Minecraft:UI.Toast.Challenge_Complete ";
+		config.save(file);
+		RaccoonConfig loaded = RaccoonConfig.load(file);
+		assertFalse(loaded.levelUpAnimation);
+		assertEquals("minecraft:ui.toast.challenge_complete", loaded.levelUpSound);
+
+		Files.writeString(file, "{\"levelUpSound\": \"not a sound\"}", StandardCharsets.UTF_8);
+		RaccoonConfig invalid = RaccoonConfig.load(file);
+		assertEquals(RaccoonConfig.DEFAULT_LEVEL_UP_SOUND, invalid.levelUpSound);
+		assertTrue(invalid.levelUpAnimation, "older config files without the level up toggle keep it enabled");
+	}
+
+	@Test
 	void acceptsValueIsStrictAndRejectsUnknownPricesWhenEnabled() {
 		RaccoonConfig config = new RaccoonConfig();
 		ItemPrice atThreshold = new ItemPrice(5_000_000L, PriceSource.AUCTION_LOWEST_BIN);

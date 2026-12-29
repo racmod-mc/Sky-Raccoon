@@ -64,6 +64,18 @@ public final class RaccoonConfig {
 	/** Exclusive minimum coin value applied when {@link #filterByValue} is enabled. */
 	public long minimumValue = DEFAULT_MINIMUM_VALUE;
 
+	/** Default sound played for a SkyBlock level up. */
+	public static final String DEFAULT_LEVEL_UP_SOUND = "minecraft:entity.player.levelup";
+
+	/** Show the SkyBlock level up animation when a level is gained. */
+	public boolean levelUpAnimation = true;
+
+	/** Sound id (for example {@code minecraft:entity.player.levelup}) played on level up. */
+	public String levelUpSound = DEFAULT_LEVEL_UP_SOUND;
+
+	/** Sound volume of the Level Up sound, 0.0 (mute) to 1.0. */
+	public float levelUpVolume = 1.0F;
+
 	/** A fresh default configuration. */
 	public RaccoonConfig() {
 	}
@@ -137,6 +149,17 @@ public final class RaccoonConfig {
 		}
 		if (minimumValue < 0L) {
 			minimumValue = 0L;
+		}
+		if (Float.isNaN(levelUpVolume) || levelUpVolume < 0.0F) {
+			levelUpVolume = 0.0F;
+		} else if (levelUpVolume > 1.0F) {
+			levelUpVolume = 1.0F;
+		}
+		if (levelUpSound != null) {
+			levelUpSound = levelUpSound.trim().toLowerCase(java.util.Locale.ROOT);
+		}
+		if (levelUpSound == null || !levelUpSound.matches("[a-z0-9_.-]+:[a-z0-9_./-]+")) {
+			levelUpSound = DEFAULT_LEVEL_UP_SOUND;
 		}
 	}
 

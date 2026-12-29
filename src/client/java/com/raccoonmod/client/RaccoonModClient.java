@@ -5,6 +5,8 @@ import com.raccoonmod.drop.DropEvent;
 import com.raccoonmod.drop.DropParser;
 import com.raccoonmod.drop.DropTier;
 import com.raccoonmod.drop.TestDrops;
+import com.raccoonmod.levelup.LevelUpEvent;
+import com.raccoonmod.levelup.LevelUpParser;
 import com.raccoonmod.prices.ItemPrice;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -34,6 +36,7 @@ public final class RaccoonModClient implements ClientModInitializer {
 	private Path configPath;
 	private RaccoonConfig config;
 	private DropAnimationManager manager;
+	private LevelUpAnimationManager levelUpManager;
 	private SkyblockItemRepository items;
 	private PriceRepository prices;
 	private SkyblockPackRepository skyblockPack;
@@ -68,6 +71,7 @@ public final class RaccoonModClient implements ClientModInitializer {
 		this.skyblockPack.loadInitial();
 		this.skyblockPack.refreshIfStaleAsync();
 		this.manager = new DropAnimationManager(() -> this.config);
+		this.levelUpManager = new LevelUpAnimationManager(() -> this.config);
 
 		ClientReceiveMessageEvents.GAME.register(this::onGameMessage);
 		ClientTickEvents.END_CLIENT_TICK.register(this::onEndTick);
@@ -75,6 +79,10 @@ public final class RaccoonModClient implements ClientModInitializer {
 				VanillaHudElements.TITLE_AND_SUBTITLE,
 				Identifier.fromNamespaceAndPath(MOD_ID, "drop_animation"),
 				new RaccoonHudRenderer(this.manager));
+		HudElementRegistry.attachElementAfter(
+				Identifier.fromNamespaceAndPath(MOD_ID, "drop_animation"),
+				Identifier.fromNamespaceAndPath(MOD_ID, "level_up_animation"),
+				new LevelUpHudRenderer(this.levelUpManager));
 
 		RaccoonCommands.register(this);
 	}
@@ -82,6 +90,7 @@ public final class RaccoonModClient implements ClientModInitializer {
 	private void onEndTick(Minecraft client) {
 		this.skyblockPack.tick(client);
 		this.manager.tick();
+		this.levelUpManager.tick();
 		if (this.openConfigRequested) {
 			this.openConfigRequested = false;
 			if (client.player != null && client.gui.screen() == null) {
@@ -107,7 +116,7 @@ public final class RaccoonModClient implements ClientModInitializer {
 			this.testAnimationSeen = false;
 			return;
 		}
-		if (this.manager.current() != null) {
+		if (this.manager.current() != null || this.levelUpManager.current() != null) {
 			this.testAnimationSeen = true;
 			return;
 		}
@@ -151,6 +160,17 @@ public final class RaccoonModClient implements ClientModInitializer {
 		}
 	}
 
+	/** Called by the config GUI's Test page: play a level up test and reopen the screen after it. */
+	void playLevelUpTestAndReopen(RaccoonConfigScreen.Page page, boolean miscExpanded) {
+		int level = 1 + this.testRandom.nextInt(500);
+		this.levelUpManager.clear();
+		if (this.levelUpManager.triggerTest(level)) {
+			this.reopenGuiAfterTest = true;
+			this.testAnimationSeen = false;
+			rememberScreenState(page, miscExpanded);
+		}
+	}
+
 	private void onGameMessage(Component message, boolean overlay) {
 		if (overlay || message == null) {
 			return;
@@ -161,6 +181,11 @@ public final class RaccoonModClient implements ClientModInitializer {
 		}
 		String plain = message.getString();
 		if (plain.isEmpty()) {
+			return;
+		}
+		LevelUpEvent levelUp = LevelUpParser.parse(plain);
+		if (levelUp != null) {
+			this.levelUpManager.trigger(levelUp.level());
 			return;
 		}
 		DropEvent event = DropParser.parse(plain, minecraft.getUser().getName());
@@ -181,6 +206,10 @@ public final class RaccoonModClient implements ClientModInitializer {
 
 	DropAnimationManager manager() {
 		return this.manager;
+	}
+
+	LevelUpAnimationManager levelUpManager() {
+		return this.levelUpManager;
 	}
 
 	SkyblockItemRepository items() {

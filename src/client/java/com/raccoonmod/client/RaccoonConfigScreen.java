@@ -1,131 +1,243 @@
 package com.raccoonmod.client;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import com.raccoonmod.config.RaccoonConfig;
 import com.raccoonmod.drop.DropTier;
 import com.raccoonmod.prices.ItemPrice;
-import com.raccoonmod.prices.PriceBook;
 import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.loader.api.ModContainer;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.components.AbstractSliderButton;
-import net.minecraft.client.gui.components.AbstractWidget;
-import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.components.CycleButton;
-import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
 import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.CharacterEvent;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
-import java.util.function.Consumer;
 
 /**
- * The in-game configuration screen opened by {@code /raccoonsmod}, drawn in the classic Skyblocker /
- * MoulConfig style: a dark screen, a "Categories" list on the left with expandable submenus, and a
- * bordered settings panel on the right with a placeholder until a submenu is chosen.
+ * The in-game configuration screen opened by {@code /raccoonsmod}, styled after Skysoft's
+ * (MoulConfig) settings menu: a dark dimmed backdrop, a centered dark window with a title bar,
+ * a "Categories" panel with an expandable tree on the left and a scrollable list of option cards
+ * on the right.
  *
- * <p>The sidebar lists two categories: About (selected by default, shows the mod name and its
- * version) and Miscellaneous, collapsed at first, with the Drop Animations submenu. Clicking
- * Miscellaneous collapses or expands it; clicking Drop Animations opens or closes its settings
- * page. {@code Esc} or the X button in the top-right corner closes the whole screen. There is no
- * Done button: every change is saved immediately.</p>
+ * <p>Each option is a dark bordered card with its name in the left third, a grey description in
+ * the right two thirds and its control below the name: a green/red toggle switch, a dropdown, a
+ * text field, a slider, or a button row. Single and double quotes in descriptions are kept short.
+ * The categories are About and Miscellaneous (collapsed at first) with the Drop Animations
+ * subcategory. Every change is saved immediately to {@code config/raccoonmod.json}.</p>
  *
- * <p>The whole interface takes about 70% of the window and is centered, instead of filling the
- * screen: the dark backdrop only covers that centered area, so the live game stays visible on
- * all four sides. The title and the Categories heading are fuchsia, the About entry is pale
- * pink.</p>
- *
- * <p>The layout adapts to the GUI size: on tall windows the eight settings are a single column
- * (label on the left, widget on the right); on short windows (for example 427x240 at GUI scale 2)
- * they switch to a compact two-column layout so that every widget, the action buttons and the
- * status line stay inside the panel and on screen.</p>
- *
- * <p>Every setting is written to {@code config/raccoonmod.json}. The Test Animation button opens a
- * list of rarities to test, then saves, closes the screen, plays the test drop and asks the client
- * to reopen this screen on the same page once the animation is over.</p>
+ * <p>The Test Animation button opens a colored rarity picker; clicking a rarity saves, closes the
+ * screen, plays the test drop and asks the client to reopen this screen on the same page once the
+ * animation is over.</p>
  */
 public final class RaccoonConfigScreen extends Screen {
-	private static final int ROW_HEIGHT = 20;
-	private static final int ROW_SPACING = 24;
-	private static final int CATEGORY_ROW_HEIGHT = 22;
-	private static final int ROW_COUNT = 8;
-	private static final int OUTER_PADDING = 6;
-	private static final int TITLE_BAR_HEIGHT = 18;
+	// --- MoulConfig-style layout constants ---
+	private static final int BASE_WINDOW_WIDTH = 500;
+	private static final int BASE_LEFT_PANEL_WIDTH = 140;
+	private static final int MAX_WINDOW_HEIGHT = 400;
+	private static final int CATEGORY_ROW_HEIGHT = 15;
+	private static final int CARD_HEIGHT = 45;
+	private static final int ACCORDION_HEIGHT = 20;
+	private static final int CARD_SPACING = 5;
 	private static final int CLOSE_SIZE = 14;
-	private static final int RARITY_ROW_HEIGHT = 14;
-	private static final int RARITY_LIST_MIN_WIDTH = 92;
-	private static final int TEST_ROW_HEIGHT = 16;
+	private static final int SWITCH_WIDTH = 48;
+	private static final int SWITCH_HEIGHT = 14;
+	private static final int DROPDOWN_WIDTH = 80;
+	private static final int DROPDOWN_HEIGHT = 14;
+	private static final int FIELD_HEIGHT = 14;
+	private static final int SLIDER_WIDTH = 55;
+	private static final int SLIDER_HEIGHT = 16;
+	private static final int SEARCH_ICON_SIZE = 18;
+	private static final int POPUP_ROW_HEIGHT = 12;
+	private static final int SOUND_POPUP_ROW_HEIGHT = 11;
+	private static final long SWITCH_ANIMATION_MS = 500L;
 
-	/** Dark fill of the outer window frame; the two inner panels are pure black. */
-	private static final int COLOR_OUTER_BG = 0xFF0A0A0A;
-	private static final int COLOR_PANEL_BG = 0xFF000000;
-	private static final int COLOR_PANEL_BORDER = 0xFF3A3A3A;
+	// --- MoulConfig-style colours ---
 	private static final int COLOR_TEXT = 0xFFFFFFFF;
 	private static final int COLOR_MUTED = 0xFFA8A8A8;
 	private static final int COLOR_GRAY = 0xFF888888;
 	private static final int COLOR_PALE_PINK = 0xFFFFB6C1;
-	private static final int COLOR_PALE_RED = 0xFFFFA0A0;
 	private static final int COLOR_AQUA = 0xFF55FFFF;
 	private static final int COLOR_GOLD = 0xFFFFD700;
 	private static final int COLOR_GREEN = 0xFF55FF55;
 	private static final int COLOR_YELLOW = 0xFFFFFF55;
 	private static final int COLOR_RED = 0xFFFF5555;
+	private static final int COLOR_TITLE = 0xFFA0A0A0;
+	private static final int COLOR_OPTION_NAME = 0xFFE0E0E0;
+	private static final int COLOR_DESCRIPTION = 0xFFC0C0C0;
+	private static final int COLOR_CATEGORY_DESCRIPTION = 0xFFB0B0B0;
+	private static final int COLOR_CATEGORIES_HEADER = 0xFFA368EF;
+	private static final int COLOR_CATEGORY = 0xFFAAAAAA;
+	private static final int COLOR_SUBCATEGORY = 0xFF555555;
+	private static final int COLOR_CATEGORY_SELECTED = 0xFF55FFFF;
+	private static final int COLOR_SEPARATOR = 0xFF444444;
 
-	private static final String[] LABELS_FULL = {
-			"Animation", "Item rarities", "Pets", "Dyes", "Crops", "Value filter",
-			"Minimum value (coins)", "Volume"
-	};
-	private static final String[] LABELS_COMPACT = {
-			"Animation", "Rarities", "Pets", "Dyes", "Crops", "Value filter",
-			"Min value (coins)", "Volume"
+	/** Pixel art of MoulConfig's magnifier search icon (18x18). */
+	private static final String[] SEARCH_ICON = {
+			"          ####    ",
+			"        ##abba##  ",
+			"       #abccbbba# ",
+			"       #bcbbbbbb# ",
+			"      #bbbbbbbbbb#",
+			"      #bbbbbbbbba#",
+			"      #abbbbbbbbde",
+			"      #dbbbbbcbafe",
+			"       #abbccbade ",
+			"      ghdaaaaadfe ",
+			"     ghhgeddffee  ",
+			"    ghhgi eeee    ",
+			"   jhhgi          ",
+			"  jhhgi           ",
+			" jhhgi            ",
+			"jhgji             ",
+			"igji              ",
+			"iii               "
 	};
 
 	private final RaccoonModClient mod;
-
-	// layout (computed in init)
-	private int panelTop;
-	private int panelBottom;
-	private int leftX;
-	private int leftWidth;
-	private int rightX;
-	private int rightWidth;
-	private int rowsTop;
-	private int actionY;
-	private int statusY;
-	private int aboutRowY;
-	private int miscRowY;
-	private int dropRowY = -1;
-	private int closeX;
-	private int closeY;
-	/** Single-column layout when the window is tall enough, two compact columns otherwise. */
-	private boolean compact;
-	private int controlWidth;
-	private int controlX;
-	private int widgetHeight;
-	private int cellHeight;
-
-	private EditBox minimumValueBox;
-	private Button rarityButton;
-	/** True while the item rarity checklist dropdown is open. */
-	private boolean rarityOpen;
-	/** True while the Test Animation rarity picker is open. */
-	private boolean testMenuOpen;
-	private Component status;
-	private int statusColor = COLOR_MUTED;
-	/** True while the slider or the value field holds a change not written to disk yet. */
-	private boolean dirty;
-
 	private final String modName;
 	private final String modVersion;
 
-	/** The right panel shows exactly one page, or the placeholder when none is selected. */
-	enum Page { ABOUT, NONE, DROP_ANIMATIONS }
+	// layout (computed in init)
+	private int windowX;
+	private int windowY;
+	private int windowWidth;
+	private int windowHeight;
+	private int leftPanelWidth;
+	private int innerPadding;
+	private int catsInnerLeft;
+	private int catsInnerRight;
+	private int optsInnerLeft;
+	private int optsInnerRight;
+	private int innerTop;
+	private int innerBottom;
+	private int searchX;
+	private int searchY;
+	private int closeX;
+	private int closeY;
 
-	/** The Miscellaneous category is collapsed when the screen opens. */
-	private boolean miscExpanded = false;
-	/** The page shown on the right; About is selected when the screen opens. */
+	// state
 	private Page page = Page.ABOUT;
+	private boolean miscExpanded = false;
+	private boolean valueFilterOpen = false;
+	private boolean rarityOpen = false;
+	private boolean testMenuOpen = false;
+	private boolean levelUpOpen = false;
+	private boolean soundPopupOpen = false;
+	private String soundSearch = "";
+	private int soundScroll = 0;
+	private int soundMaxScroll = 0;
+	private List<String> allSounds;
+	private List<String> soundResults = List.of();
+	private Focus focus = Focus.NONE;
+	private String searchText = "";
+	private String minValueText = "";
+	private boolean minValueValid = true;
+	private int optionsScroll = 0;
+	private int maxOptionsScroll = 0;
+	private int optionsTotalHeight = 0;
+	private String draggingSlider = null;
+	private boolean draggingOptionsBar = false;
+	private Component status;
+	private int statusColor = COLOR_MUTED;
+
+	private final List<PlacedOpt> placedOptions = new ArrayList<>();
+	/** Animated position (0 = off, 1 = on) of each toggle switch, keyed by option id. */
+	private final Map<String, SwitchAnim> switchAnimations = new HashMap<>();
+
+	private final String modTitle = "RaccoonMod";
+
+	/** The right panel shows exactly one page, or the placeholder when none is selected. */
+	enum Page { ABOUT, NONE, MISC, DROP_ANIMATIONS, TEST }
+
+	private enum Focus { NONE, SEARCH, MIN_VALUE, SOUND_SEARCH }
+
+	private enum OptKind { ACCORDION, BOOL, DROPDOWN, SOUND, VALUE, SLIDER, BUTTONS, TEST }
+
+	private static final int KIND_ABOUT = 0;
+	private static final int KIND_MISC = 1;
+	private static final int KIND_DROP = 2;
+	private static final int KIND_TEST = 3;
+	private static final int TEST_BUTTON_WIDTH = 100;
+
+	private static final class Opt {
+		final OptKind kind;
+		final String id;
+		final String title;
+		final String description;
+		final int height;
+		int depth;
+
+		Opt(OptKind kind, String id, String title, String description, int height, int depth) {
+			this.kind = kind;
+			this.id = id;
+			this.title = title;
+			this.description = description;
+			this.height = height;
+			this.depth = depth;
+		}
+	}
+
+	private static final class PlacedOpt {
+		final Opt opt;
+		final int x;
+		final int y;
+		final int w;
+		final int h;
+
+		PlacedOpt(Opt opt, int x, int y, int w, int h) {
+			this.opt = opt;
+			this.x = x;
+			this.y = y;
+			this.w = w;
+			this.h = h;
+		}
+	}
+
+	private static final class CatRow {
+		final int kind;
+		final String label;
+		final int indent;
+		final boolean selected;
+		final boolean hasChildren;
+		final boolean expanded;
+		final int centerY;
+
+		CatRow(int kind, String label, int indent, boolean selected, boolean hasChildren, boolean expanded, int centerY) {
+			this.kind = kind;
+			this.label = label;
+			this.indent = indent;
+			this.selected = selected;
+			this.hasChildren = hasChildren;
+			this.expanded = expanded;
+			this.centerY = centerY;
+		}
+	}
+
+	private record Rect(int x, int y, int w, int h) {
+		boolean contains(double mx, double my) {
+			return mx >= this.x && mx < this.x + this.w && my >= this.y && my < this.y + this.h;
+		}
+	}
+
+	private static final class SwitchAnim {
+		float progress;
+		long lastUpdateNanos;
+
+		SwitchAnim(float progress) {
+			this.progress = progress;
+			this.lastUpdateNanos = System.nanoTime();
+		}
+	}
 
 	public RaccoonConfigScreen(RaccoonModClient mod) {
 		this(mod, Page.ABOUT, false);
@@ -137,7 +249,6 @@ public final class RaccoonConfigScreen extends Screen {
 		this.mod = mod;
 		this.page = initialPage == null ? Page.ABOUT : initialPage;
 		this.miscExpanded = miscExpanded;
-		this.status = summary();
 		String name = "RaccoonMod";
 		String version = "dev";
 		ModContainer container = FabricLoader.getInstance().getModContainer(RaccoonModClient.MOD_ID).orElse(null);
@@ -147,196 +258,421 @@ public final class RaccoonConfigScreen extends Screen {
 		}
 		this.modName = name;
 		this.modVersion = version;
-		this.mod.config().itemRarities();
-	}
-
-	private boolean isPageOpen() {
-		return this.page == Page.DROP_ANIMATIONS;
+		RaccoonConfig config = this.mod.config();
+		config.itemRarities();
+		this.minValueText = Long.toString(Math.max(0L, config.minimumValue));
 	}
 
 	@Override
 	protected void init() {
 		RaccoonConfig config = this.mod.config();
+		config.itemRarities();
+		int guiScale = this.minecraft == null ? 2 : this.minecraft.getWindow().getGuiScale();
+		int pad = 100 / Math.max(2, guiScale);
+		pad = Math.min(pad, Math.max(8, Math.min(this.width, this.height) / 8));
+		this.windowWidth = Math.max(120, Math.min(BASE_WINDOW_WIDTH, this.width - pad));
+		this.windowHeight = Math.max(90, Math.min(MAX_WINDOW_HEIGHT, this.height - pad));
+		this.windowX = (this.width - this.windowWidth) / 2;
+		this.windowY = (this.height - this.windowHeight) / 2;
+		this.innerPadding = Math.max(3, 20 / Math.max(2, guiScale));
+		this.leftPanelWidth = this.windowWidth >= 320
+				? BASE_LEFT_PANEL_WIDTH
+				: Math.max(66, Math.min(BASE_LEFT_PANEL_WIDTH, this.windowWidth * 36 / 100));
+		int x = this.windowX;
+		int y = this.windowY;
+		this.catsInnerLeft = x + 4 + this.innerPadding;
+		this.catsInnerRight = x + this.leftPanelWidth + 4 - this.innerPadding;
+		this.innerTop = y + 49 + this.innerPadding;
+		this.innerBottom = y + this.windowHeight - 5 - this.innerPadding;
+		this.optsInnerLeft = x + this.leftPanelWidth + 9 + this.innerPadding;
+		this.optsInnerRight = x + this.windowWidth - 5 - this.innerPadding;
+		this.searchX = this.optsInnerRight - 20;
+		this.searchY = this.innerTop - (20 + this.innerPadding) / 2 - 9;
+		this.closeX = x + this.windowWidth - 4 - CLOSE_SIZE - 4;
+		this.closeY = y + 8;
 
-		// The whole interface takes about 70% of the window, centered.
-		int contentWidth = Math.max(240, Math.round(this.width * 0.70F));
-		int contentHeight = Math.max(160, Math.round(this.height * 0.70F));
-		int contentX = (this.width - contentWidth) / 2;
-		int contentY = (this.height - contentHeight) / 2;
-		this.leftWidth = Math.min(200, Math.max(120, contentWidth / 4));
-		this.leftX = contentX;
-		this.rightX = this.leftX + this.leftWidth + 10;
-		this.rightWidth = Math.max(120, contentX + contentWidth - this.rightX);
-		this.panelTop = contentY;
-		this.panelBottom = contentY + contentHeight;
-		this.aboutRowY = this.panelTop + 26;
-		this.miscRowY = this.aboutRowY + CATEGORY_ROW_HEIGHT;
-		this.dropRowY = this.miscExpanded ? this.miscRowY + CATEGORY_ROW_HEIGHT : -1;
+		// transient state resets when the screen opens or resizes
+		this.switchAnimations.clear();
 		this.rarityOpen = false;
-		// Close X button in the top-right corner of the outer frame's title bar.
-		this.closeX = this.rightX + this.rightWidth + OUTER_PADDING - CLOSE_SIZE - 4;
-		this.closeY = this.panelTop - TITLE_BAR_HEIGHT + 1;
+		this.testMenuOpen = false;
+		this.soundPopupOpen = false;
+		this.soundSearch = "";
+		this.soundScroll = 0;
+		setFocus(Focus.NONE);
+		this.draggingSlider = null;
+		this.draggingOptionsBar = false;
+		layoutOptions();
+	}
 
-		// The single-column page needs ~260 px inside the panel; short windows (such as
-		// 427x240 at GUI scale 2) use two compact columns instead so nothing ends up off screen.
-		this.compact = this.panelBottom - this.panelTop < 280;
-		if (this.compact) {
-			this.controlWidth = Math.max(40, (this.rightWidth - 24 - 8) / 2);
-			this.controlX = this.rightX + 12;
-			this.rowsTop = this.panelTop + 22;
-			int footer = 6 + 9 + 2 + ROW_HEIGHT;
-			this.actionY = this.panelBottom - footer;
-			int rowsAvailable = Math.max(4 * 14, this.actionY - 4 - this.rowsTop);
-			this.cellHeight = rowsAvailable / 4;
-			this.widgetHeight = Math.max(10, Math.min(ROW_HEIGHT, this.cellHeight - 10));
-			this.statusY = this.actionY + ROW_HEIGHT + 2;
-		} else {
-			this.rowsTop = this.panelTop + 34;
-			this.cellHeight = ROW_SPACING;
-			this.widgetHeight = ROW_HEIGHT;
-			this.controlWidth = Math.min(150, Math.max(90, this.rightWidth / 3));
-			this.controlX = this.rightX + this.rightWidth - this.controlWidth - 12;
-			this.actionY = this.rowsTop + ROW_COUNT * ROW_SPACING + 4;
-			this.statusY = this.actionY + ROW_HEIGHT + 4;
-		}
+	// ------------------------------------------------------------------ model
 
-		if (!isPageOpen()) {
-			return;
-		}
+	private boolean isSearching() {
+		return !this.searchText.trim().isEmpty();
+	}
 
-		if (this.testMenuOpen) {
-			// Real buttons for the rarity picker: they draw above the panel and win mouse clicks.
-			int menuX = testMenuX();
-			int menuY = testMenuY();
-			int menuW = testMenuWidth();
-			DropTier[] tiers = DropTier.values();
-			for (int i = 0; i < tiers.length; i++) {
-				DropTier tier = tiers[i];
-				Component label = Component.literal(tier.displayName())
-						.withStyle(style -> style.withColor(tier.accentColor() & 0xFFFFFF));
-				addRenderableWidget(Button.builder(label, button -> testAnimation(tier))
-						.bounds(menuX + 2, menuY + i * TEST_ROW_HEIGHT + 1, menuW - 4, TEST_ROW_HEIGHT - 2).build());
+	private List<Opt> coreOptions() {
+		return List.of(
+				new Opt(OptKind.BOOL, "anim", "Animation",
+						"Master switch. When off, no drop triggers the animation.", CARD_HEIGHT, 0),
+				new Opt(OptKind.DROPDOWN, "rarities", "Item rarities",
+						"Item rarities that trigger the animation.", CARD_HEIGHT, 0),
+				new Opt(OptKind.BOOL, "pets", "Pets",
+						"Play the animation for PET DROP messages.", CARD_HEIGHT, 0),
+				new Opt(OptKind.BOOL, "dyes", "Dyes",
+						"Play the animation for dye drops.", CARD_HEIGHT, 0),
+				new Opt(OptKind.BOOL, "crops", "Crops",
+						"Play the animation for Crop Fever drops.", CARD_HEIGHT, 0),
+				new Opt(OptKind.SLIDER, "volume", "Volume",
+						"Sound volume of the animation.", CARD_HEIGHT, 0)
+		);
+	}
+
+	private List<Opt> valueFilterOptions() {
+		return List.of(
+				new Opt(OptKind.BOOL, "value", "Value filter",
+						"Only animate drops worth more than the minimum value.", CARD_HEIGHT, 0),
+				new Opt(OptKind.VALUE, "minvalue", "Minimum value",
+						"Minimum coin value for the value filter.", CARD_HEIGHT, 0)
+		);
+	}
+
+	private List<Opt> levelUpOptions() {
+		return List.of(
+				new Opt(OptKind.BOOL, "levelup", "Level Up animation",
+						"Play the animation when you gain a SkyBlock level.", CARD_HEIGHT, 0),
+				new Opt(OptKind.SOUND, "levelupsound", "Level Up sound",
+						"Sound played when the Level Up animation starts.", CARD_HEIGHT, 0),
+				new Opt(OptKind.SLIDER, "levelupvolume", "Level Up volume",
+						"Sound volume of the Level Up sound.", CARD_HEIGHT, 0),
+				new Opt(OptKind.TEST, "levelupsoundtest", "Sound Test",
+						"Play the selected Level Up sound.", CARD_HEIGHT, 0)
+		);
+	}
+
+	private List<Opt> actionOptions() {
+		return List.of(
+				new Opt(OptKind.BUTTONS, "actions", "Actions",
+						"Play a test animation, or refresh prices and the item list.", CARD_HEIGHT, 0)
+		);
+	}
+
+	private List<Opt> testOptions() {
+		return List.of(
+				new Opt(OptKind.TEST, "testDrops", "Drop Animation",
+						"Play a random drop animation.", CARD_HEIGHT, 0),
+				new Opt(OptKind.TEST, "testLevelUp", "Level Up Animation",
+						"Play the Level Up animation for a random level.", CARD_HEIGHT, 0),
+				new Opt(OptKind.TEST, "testLevelUpSound", "Level Up Sound",
+						"Play the selected Level Up sound.", CARD_HEIGHT, 0)
+		);
+	}
+
+	private List<Opt> searchableOptions() {
+		List<Opt> all = new ArrayList<>();
+		all.addAll(coreOptions());
+		all.addAll(valueFilterOptions());
+		all.addAll(actionOptions());
+		all.addAll(testOptions());
+		all.addAll(levelUpOptions());
+		all.add(new Opt(OptKind.ACCORDION, "levelUp", "Level Up",
+				"SkyBlock level up animation and sound.", ACCORDION_HEIGHT, 0));
+		return all;
+	}
+
+	private List<Opt> buildOptionDefs() {
+		List<Opt> defs = new ArrayList<>();
+		if (isSearching()) {
+			String[] words = this.searchText.trim().toLowerCase(Locale.ROOT).split(" +");
+			for (Opt opt : searchableOptions()) {
+				if (matchesSearch(opt, words)) {
+					opt.depth = 0;
+					defs.add(opt);
+				}
 			}
-			addActionButtons();
-			return;
+			return defs;
 		}
-
-		// --- Drop Animations settings: vanilla widget on the right (or under its label when compact) ---
-		int w = this.controlWidth;
-		int h = this.widgetHeight;
-		addRow(0, onOffButton(controlX(0), controlY(0), w, h, config.enabled,
-				value -> config.enabled = value));
-		this.rarityButton = Button.builder(Component.literal(raritySummary()),
-				button -> {
-					this.rarityOpen = !this.rarityOpen;
-					this.testMenuOpen = false;
-				})
-				.bounds(controlX(1), controlY(1), w, h).build();
-		addRow(1, this.rarityButton);
-		addRow(2, onOffButton(controlX(2), controlY(2), w, h, config.includePets,
-				value -> config.includePets = value));
-		addRow(3, onOffButton(controlX(3), controlY(3), w, h, config.includeDyes,
-				value -> config.includeDyes = value));
-		addRow(4, onOffButton(controlX(4), controlY(4), w, h, config.includeCrops,
-				value -> config.includeCrops = value));
-		addRow(5, onOffButton(controlX(5), controlY(5), w, h, config.filterByValue,
-				value -> {
-					config.filterByValue = value;
-					saveNow();
-				}));
-
-		this.minimumValueBox = new EditBox(this.font, controlX(6), controlY(6), w, h,
-				Component.literal("Minimum value"));
-		this.minimumValueBox.setMaxLength(18);
-		this.minimumValueBox.setTextColor(COLOR_TEXT);
-		this.minimumValueBox.setValue(Long.toString(Math.max(0L, config.minimumValue)));
-		this.minimumValueBox.setResponder(this::onMinimumValueEdited);
-		addRow(6, this.minimumValueBox);
-
-		addRow(7, new VolumeSlider(controlX(7), controlY(7), w, h, config.volume));
-
-		addActionButtons();
+		if (this.page == Page.MISC) {
+			defs.add(new Opt(OptKind.ACCORDION, "levelUp", "Level Up", null, ACCORDION_HEIGHT, 0));
+			if (this.levelUpOpen) {
+				for (Opt opt : levelUpOptions()) {
+					opt.depth = 1;
+					defs.add(opt);
+				}
+			}
+			return defs;
+		}
+		if (this.page == Page.TEST) {
+			for (Opt opt : testOptions()) {
+				opt.depth = 0;
+				defs.add(opt);
+			}
+			return defs;
+		}
+		if (this.page != Page.DROP_ANIMATIONS) {
+			return defs;
+		}
+		for (Opt opt : coreOptions()) {
+			opt.depth = 0;
+			defs.add(opt);
+		}
+		defs.add(new Opt(OptKind.ACCORDION, "valueFilter", "Value Filter", null, ACCORDION_HEIGHT, 0));
+		if (this.valueFilterOpen) {
+			for (Opt opt : valueFilterOptions()) {
+				opt.depth = 1;
+				defs.add(opt);
+			}
+		}
+		for (Opt opt : actionOptions()) {
+			opt.depth = 0;
+			defs.add(opt);
+		}
+		return defs;
 	}
 
-	/** Action buttons at the bottom of the settings panel. */
-	private void addActionButtons() {
-		int buttonWidth = testButtonWidth();
-		int buttonX = this.rightX + 12;
-		addRenderableWidget(Button.builder(Component.literal("Test Animation"), button -> {
-			this.testMenuOpen = !this.testMenuOpen;
-			this.rarityOpen = false;
-			rebuildWidgets();
-		}).bounds(buttonX, this.actionY, buttonWidth, ROW_HEIGHT).build());
-		addRenderableWidget(Button.builder(Component.literal("Refresh Prices"), button -> refreshPrices())
-				.bounds(buttonX + buttonWidth + 4, this.actionY, buttonWidth, ROW_HEIGHT).build());
-		addRenderableWidget(Button.builder(Component.literal("Refresh Items"), button -> refreshItems())
-				.bounds(buttonX + 2 * (buttonWidth + 4), this.actionY, buttonWidth, ROW_HEIGHT).build());
+	private boolean matchesSearch(Opt opt, String[] words) {
+		String haystack = (opt.title + " " + (opt.description == null ? "" : opt.description))
+				.toLowerCase(Locale.ROOT);
+		for (String word : words) {
+			if (!word.isEmpty() && !haystack.contains(word)) {
+				return false;
+			}
+		}
+		return true;
 	}
 
-	private int rowY(int row) {
-		return this.rowsTop + row * this.cellHeight;
+	private void layoutOptions() {
+		List<Opt> defs = buildOptionDefs();
+		int optionWidthDefault = this.optsInnerRight - this.optsInnerLeft - 20;
+		int total = 0;
+		for (Opt opt : defs) {
+			total += opt.height + CARD_SPACING;
+		}
+		this.optionsTotalHeight = total;
+		int visibleHeight = this.innerBottom - this.innerTop;
+		this.maxOptionsScroll = Math.max(0, total - visibleHeight + 6);
+		if (this.optionsScroll > this.maxOptionsScroll) {
+			this.optionsScroll = this.maxOptionsScroll;
+		}
+		if (this.optionsScroll < 0) {
+			this.optionsScroll = 0;
+		}
+		this.placedOptions.clear();
+		int y = this.innerTop + 5 - this.optionsScroll;
+		for (Opt opt : defs) {
+			int w = optionWidthDefault - (opt.depth > 0 ? 2 * this.innerPadding * opt.depth : 0);
+			int x = (this.optsInnerLeft + this.optsInnerRight - w) / 2 - 5;
+			this.placedOptions.add(new PlacedOpt(opt, x, y, w, opt.height));
+			y += opt.height + CARD_SPACING;
+		}
 	}
 
-	/** X of the control of a settings row (compact mode: two columns of four rows). */
-	private int controlX(int row) {
-		return this.compact ? this.controlX + (row / 4) * (this.controlWidth + 8) : this.controlX;
+	private PlacedOpt placedOption(String id) {
+		for (PlacedOpt placed : this.placedOptions) {
+			if (placed.opt.id.equals(id)) {
+				return placed;
+			}
+		}
+		return null;
 	}
 
-	/** Y of the control of a settings row (compact mode: widget sits under its label). */
-	private int controlY(int row) {
-		return this.compact ? rowY(row % 4) + 10 : rowY(row);
+	private boolean boolValue(String id) {
+		RaccoonConfig config = this.mod.config();
+		return switch (id) {
+			case "anim" -> config.enabled;
+			case "pets" -> config.includePets;
+			case "dyes" -> config.includeDyes;
+			case "crops" -> config.includeCrops;
+			case "value" -> config.filterByValue;
+			case "levelup" -> config.levelUpAnimation;
+			default -> false;
+		};
 	}
 
-	/** Bottom of the control of a settings row, clamped so it never leaves the panel. */
-	private int controlBottom(int row) {
-		return Math.min(controlY(row) + this.widgetHeight, this.panelBottom - 2);
+	private void toggleBool(String id) {
+		RaccoonConfig config = this.mod.config();
+		switch (id) {
+			case "anim" -> config.enabled = !config.enabled;
+			case "pets" -> config.includePets = !config.includePets;
+			case "dyes" -> config.includeDyes = !config.includeDyes;
+			case "crops" -> config.includeCrops = !config.includeCrops;
+			case "value" -> config.filterByValue = !config.filterByValue;
+			case "levelup" -> config.levelUpAnimation = !config.levelUpAnimation;
+			default -> {
+				return;
+			}
+		}
+		saveNow();
 	}
 
-	private void addRow(int row, AbstractWidget control) {
-		control.setY(controlY(row));
-		addRenderableWidget(control);
+	private List<CatRow> categoryRows() {
+		List<CatRow> rows = new ArrayList<>();
+		int y = this.windowY + 70;
+		rows.add(new CatRow(KIND_ABOUT, "About", 0, this.page == Page.ABOUT, false, false, y));
+		y += CATEGORY_ROW_HEIGHT;
+		rows.add(new CatRow(KIND_MISC, "Miscellaneous", 1, this.page == Page.MISC, true, this.miscExpanded, y));
+		y += CATEGORY_ROW_HEIGHT;
+		if (this.miscExpanded) {
+			rows.add(new CatRow(KIND_DROP, "Drop Animations", 2, this.page == Page.DROP_ANIMATIONS,
+					false, false, y));
+			y += CATEGORY_ROW_HEIGHT;
+		}
+		rows.add(new CatRow(KIND_TEST, "Test", 1, this.page == Page.TEST, false, false, y));
+		return rows;
 	}
 
-	private CycleButton<Boolean> onOffButton(int x, int y, int width, int height, boolean initial,
-			Consumer<Boolean> setter) {
-		return CycleButton.onOffBuilder(initial)
-				.displayState(CycleButton.DisplayState.VALUE)
-				.create(x, y, width, height, Component.empty(), (button, value) -> {
-					setter.accept(value);
-					saveNow();
-				});
+	private String categoryDescription() {
+		if (isSearching()) {
+			return "Search results across all settings.";
+		}
+		return switch (this.page) {
+			case ABOUT -> "Information about RaccoonMod.";
+			case MISC -> "Other RaccoonMod settings.";
+			case DROP_ANIMATIONS -> "Choose which drops trigger the animation.";
+			case TEST -> "Play a test for each feature.";
+			case NONE -> "Pick a subcategory on the left.";
+		};
 	}
 
 	// ------------------------------------------------------------------ actions
 
-	private void onMinimumValueEdited(String text) {
-		if (text.isEmpty()) {
-			this.minimumValueBox.setTextColor(COLOR_RED);
+	private void onCategoryClick(int kind, boolean arrowClick) {
+		setFocus(Focus.NONE);
+		this.rarityOpen = false;
+		this.testMenuOpen = false;
+		this.soundPopupOpen = false;
+		this.searchText = "";
+		if (kind == KIND_ABOUT) {
+			this.page = Page.ABOUT;
+			this.miscExpanded = false;
+			this.optionsScroll = 0;
+		} else if (kind == KIND_MISC) {
+			if (arrowClick) {
+				this.miscExpanded = !this.miscExpanded;
+				if (!this.miscExpanded && (this.page == Page.DROP_ANIMATIONS || this.page == Page.MISC)) {
+					this.page = Page.NONE;
+				}
+			} else {
+				this.page = Page.MISC;
+				this.miscExpanded = true;
+			}
+			this.optionsScroll = 0;
+		} else if (kind == KIND_DROP) {
+			this.page = Page.DROP_ANIMATIONS;
+			this.miscExpanded = true;
+			this.optionsScroll = 0;
+		} else if (kind == KIND_TEST) {
+			this.page = Page.TEST;
+			this.optionsScroll = 0;
+		}
+		layoutOptions();
+	}
+
+	private void onSearchChanged() {
+		this.optionsScroll = 0;
+		this.rarityOpen = false;
+		this.testMenuOpen = false;
+		this.soundPopupOpen = false;
+		layoutOptions();
+	}
+
+	private void onMinValueChanged() {
+		if (this.minValueText.isEmpty()) {
+			this.minValueValid = false;
 			setStatus("Enter a coin amount (0 or more).", COLOR_RED);
 			return;
 		}
 		try {
-			long value = Long.parseLong(text);
-			this.mod.config().minimumValue = Math.max(0L, value);
-			this.minimumValueBox.setTextColor(COLOR_TEXT);
+			long value = Math.max(0L, Long.parseLong(this.minValueText));
+			this.mod.config().minimumValue = value;
+			this.minValueValid = true;
 			setStatus("Minimum value: " + ItemPrice.formatCoins(value), COLOR_GOLD);
 			saveNow();
 		} catch (NumberFormatException e) {
-			this.minimumValueBox.setTextColor(COLOR_RED);
+			this.minValueValid = false;
 			setStatus("Amount too large.", COLOR_RED);
 		}
 	}
 
-	private void testAnimation(DropTier tier) {
-		if (!flush()) {
-			return;
+	private float sliderValue(String id) {
+		return "levelupvolume".equals(id) ? this.mod.config().levelUpVolume : this.mod.config().volume;
+	}
+
+	private void setVolumeFromMouse(String id, double mouseX, int sliderX) {
+		float value = (float) ((mouseX - sliderX) / (double) SLIDER_WIDTH);
+		value = Math.max(0.0F, Math.min(1.0F, value));
+		value = Math.round(value * 100.0F) / 100.0F;
+		if ("levelupvolume".equals(id)) {
+			if (Math.abs(value - this.mod.config().levelUpVolume) > 0.0001F) {
+				this.mod.config().levelUpVolume = value;
+				saveNow();
+			}
+		} else if (Math.abs(value - this.mod.config().volume) > 0.0001F) {
+			this.mod.config().volume = value;
+			saveNow();
 		}
+	}
+
+	private void scrollFromBar(double mouseY) {
+		int top = this.innerTop + 6;
+		int bottom = this.innerBottom - 6;
+		float frac = (float) ((mouseY - top) / (double) Math.max(1, bottom - top));
+		frac = Math.max(0.0F, Math.min(1.0F, frac));
+		this.optionsScroll = Math.round(frac * this.maxOptionsScroll);
+	}
+
+	private void toggleRarity(DropTier tier) {
+		Set<DropTier> selected = this.mod.config().itemRarities();
+		if (!selected.remove(tier)) {
+			selected.add(tier);
+		}
+		saveNow();
+	}
+
+	private String raritySummary() {
+		Set<DropTier> selected = this.mod.config().itemRarities();
+		if (selected.size() >= DropTier.itemTiers().size()) {
+			return "All";
+		}
+		if (selected.isEmpty()) {
+			return "None";
+		}
+		if (selected.size() == 1) {
+			return selected.iterator().next().displayName();
+		}
+		return selected.size() + " selected";
+	}
+
+	private void testAnimation(DropTier tier) {
 		// The client queues the test drop and reopens the screen on the same page once it is over.
 		this.mod.playTestAndReopen(tier, this.page, this.miscExpanded);
 		this.minecraft.gui.setScreen(null);
 		if (this.minecraft.gui.screen() instanceof ChatScreen) {
 			// setScreen(null) can hand the chat screen back in 26.3; close it so the test is visible.
 			this.minecraft.gui.setScreen(null);
+		}
+	}
+
+	private void onTestButton(String id) {
+		switch (id) {
+			case "testDrops" -> {
+				this.testMenuOpen = true;
+				this.rarityOpen = false;
+				closeSoundPopup();
+				setFocus(Focus.NONE);
+			}
+			case "testLevelUp" -> {
+				this.mod.playLevelUpTestAndReopen(this.page, this.miscExpanded);
+				this.minecraft.gui.setScreen(null);
+				if (this.minecraft.gui.screen() instanceof ChatScreen) {
+					this.minecraft.gui.setScreen(null);
+				}
+			}
+			case "testLevelUpSound", "levelupsoundtest" -> {
+				this.mod.levelUpManager().playPreview();
+				setStatus("Playing Level Up sound: " + this.mod.config().levelUpSound, COLOR_AQUA);
+			}
+			default -> {
+			}
 		}
 	}
 
@@ -357,23 +693,56 @@ public final class RaccoonConfigScreen extends Screen {
 	}
 
 	private void saveNow() {
-		this.dirty = false;
 		if (!this.mod.saveConfig()) {
 			setStatus("Could not save the config (see the log).", COLOR_RED);
 		}
 	}
 
-	/** Writes pending slider/text-field changes; returns false when saving failed. */
-	private boolean flush() {
-		if (!this.dirty) {
-			return true;
+	private List<String> allSoundIds() {
+		if (this.allSounds == null) {
+			List<String> ids = new ArrayList<>();
+			for (Identifier id : BuiltInRegistries.SOUND_EVENT.keySet()) {
+				ids.add(id.toString());
+			}
+			ids.sort(String::compareTo);
+			this.allSounds = ids;
 		}
-		this.dirty = false;
-		if (this.mod.saveConfig()) {
-			return true;
+		return this.allSounds;
+	}
+
+	private void refreshSoundResults() {
+		String query = this.soundSearch.trim().toLowerCase(Locale.ROOT);
+		List<String> results = new ArrayList<>();
+		for (String id : allSoundIds()) {
+			if (query.isEmpty() || id.toLowerCase(Locale.ROOT).contains(query)) {
+				results.add(id);
+			}
 		}
-		setStatus("Could not save the config (see the log).", COLOR_RED);
-		return false;
+		this.soundResults = results;
+		this.soundScroll = 0;
+	}
+
+	private void openSoundPopup() {
+		this.soundPopupOpen = true;
+		this.rarityOpen = false;
+		this.testMenuOpen = false;
+		this.soundSearch = "";
+		refreshSoundResults();
+		setFocus(Focus.SOUND_SEARCH);
+	}
+
+	private void closeSoundPopup() {
+		this.soundPopupOpen = false;
+		if (this.focus == Focus.SOUND_SEARCH) {
+			setFocus(Focus.NONE);
+		}
+	}
+
+	private void selectSound(String id) {
+		this.mod.config().levelUpSound = id;
+		saveNow();
+		setStatus("Level Up sound: " + id, COLOR_AQUA);
+		closeSoundPopup();
 	}
 
 	private void setStatus(String text, int color) {
@@ -381,16 +750,26 @@ public final class RaccoonConfigScreen extends Screen {
 		this.statusColor = color;
 	}
 
-	private Component summary() {
-		PriceBook book = this.mod.prices().book();
-		int items = this.mod.items().index().size();
-		return Component.literal("Prices: " + book.bazaarSize() + " BZ / " + book.auctionSize()
-				+ " AH  |  Items: " + items);
+	/** Moves keyboard focus and starts or stops Minecraft's text input so typed characters arrive. */
+	private void setFocus(Focus newFocus) {
+		if (this.focus == newFocus) {
+			return;
+		}
+		this.focus = newFocus;
+		if (this.minecraft != null) {
+			if (newFocus == Focus.NONE) {
+				this.minecraft.textInputManager().stopTextInput(this);
+			} else {
+				this.minecraft.textInputManager().startTextInput(this);
+			}
+		}
 	}
 
 	@Override
 	public void removed() {
-		flush();
+		if (this.minecraft != null) {
+			this.minecraft.textInputManager().stopTextInput(this);
+		}
 		// Keep the current page and category state so /rm reopens the same menu this session.
 		this.mod.rememberScreenState(this.page, this.miscExpanded);
 		super.removed();
@@ -403,333 +782,1140 @@ public final class RaccoonConfigScreen extends Screen {
 
 	// ------------------------------------------------------------------ input
 
+	private static boolean inside(double x, double y, int rx, int ry, int rw, int rh) {
+		return x >= rx && x < rx + rw && y >= ry && y < ry + rh;
+	}
+
+	private int searchFieldWidth() {
+		return Math.max(60, this.font.width(this.searchText) + 12);
+	}
+
+	private int searchFieldX() {
+		return this.searchX - 5 - searchFieldWidth();
+	}
+
+	private int controlX(PlacedOpt placed, int width) {
+		int regionW = Math.max(0, placed.w / 3 - 10);
+		int offset = width > regionW ? 0 : (regionW - width) / 2;
+		return placed.x + 5 + offset;
+	}
+
+	private int sliderX(PlacedOpt placed) {
+		return placed.x + 5 + 10;
+	}
+
+	private int buttonWidth(PlacedOpt placed) {
+		return Math.max(16, (placed.w - 10 - 8) / 3);
+	}
+
+	private Rect rarityPopupRect() {
+		PlacedOpt placed = placedOption("rarities");
+		if (placed == null) {
+			return null;
+		}
+		int w = 124;
+		int h = DropTier.itemTiers().size() * POPUP_ROW_HEIGHT + 2;
+		int cx = controlX(placed, DROPDOWN_WIDTH);
+		int x = Math.max(2, Math.min(cx, this.width - w - 2));
+		int controlY = placed.y + 23;
+		int y = controlY + DROPDOWN_HEIGHT;
+		if (y + h > this.height - 2) {
+			y = controlY - h;
+		}
+		y = Math.max(2, Math.min(y, Math.max(2, this.height - h - 2)));
+		return new Rect(x, y, w, h);
+	}
+
+	private Rect testPopupRect() {
+		PlacedOpt testPlaced = placedOption("testDrops");
+		PlacedOpt placed = testPlaced != null ? testPlaced : placedOption("actions");
+		if (placed == null) {
+			return null;
+		}
+		int w = Math.max(testPlaced != null ? TEST_BUTTON_WIDTH : buttonWidth(placed), 112);
+		int h = DropTier.values().length * POPUP_ROW_HEIGHT + 2;
+		int bx = placed.x + 5;
+		int by = placed.y + 23;
+		int x = Math.max(2, Math.min(bx, this.width - w - 2));
+		int y;
+		if (testPlaced != null) {
+			y = by + 16 + 2;
+			if (y + h > this.height - 2) {
+				y = by - h - 2;
+			}
+		} else {
+			y = by - h - 2;
+			if (y < 2) {
+				y = by + 16 + 2;
+			}
+		}
+		y = Math.max(2, Math.min(y, Math.max(2, this.height - h - 2)));
+		return new Rect(x, y, w, h);
+	}
+
+	private Rect testButtonRect(PlacedOpt placed) {
+		return new Rect(placed.x + 5, placed.y + 23, TEST_BUTTON_WIDTH, 16);
+	}
+
+	private Rect soundPopupRect() {
+		PlacedOpt placed = placedOption("levelupsound");
+		if (placed == null) {
+			return null;
+		}
+		int w = Math.max(140, Math.min(240, this.width - 8));
+		int h = Math.max(70, Math.min(210, this.height - 8));
+		int cx = controlX(placed, DROPDOWN_WIDTH);
+		int x = Math.max(2, Math.min(cx, this.width - w - 2));
+		int controlY = placed.y + 23;
+		int y = controlY + DROPDOWN_HEIGHT + 2;
+		if (y + h > this.height - 2) {
+			y = controlY - h - 2;
+		}
+		y = Math.max(2, Math.min(y, Math.max(2, this.height - h - 2)));
+		return new Rect(x, y, w, h);
+	}
+
+	private Rect soundSearchBoxRect(Rect popup) {
+		return new Rect(popup.x + 4, popup.y + 4, popup.w - 8, FIELD_HEIGHT);
+	}
+
+	private int soundListTop(Rect popup) {
+		return popup.y + 4 + FIELD_HEIGHT + 3;
+	}
+
+	private int soundListBottom(Rect popup) {
+		return popup.y + popup.h - 3;
+	}
+
+	private int soundVisibleRows(Rect popup) {
+		return Math.max(1, (soundListBottom(popup) - soundListTop(popup)) / SOUND_POPUP_ROW_HEIGHT);
+	}
+
+	private void updateSoundScroll(Rect popup) {
+		int content = this.soundResults.size() * SOUND_POPUP_ROW_HEIGHT;
+		int view = soundListBottom(popup) - soundListTop(popup);
+		this.soundMaxScroll = Math.max(0, content - view);
+		this.soundScroll = Math.max(0, Math.min(this.soundMaxScroll, this.soundScroll));
+	}
+
 	@Override
 	public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
-		// Minecraft 26.3 numbers mouse buttons from 1: 1 is the left button.
-		if (event.button() == 1) {
-			double x = event.x();
-			double y = event.y();
-			if (this.rarityOpen && this.rarityButton != null) {
-				if (insideRarityList(x, y) && !insideActionRow(x, y)) {
-					int index = (int) ((y - rarityListY()) / RARITY_ROW_HEIGHT);
-					toggleRarity(DropTier.itemTiers().get(index));
+		double mx = event.x();
+		double my = event.y();
+		layoutOptions();
+		if (this.rarityOpen && rarityPopupRect() == null) {
+			this.rarityOpen = false;
+		}
+		if (this.testMenuOpen && testPopupRect() == null) {
+			this.testMenuOpen = false;
+		}
+		if (this.soundPopupOpen && soundPopupRect() == null) {
+			closeSoundPopup();
+		}
+		if (event.button() != 1) {
+			return super.mouseClicked(event, doubleClick);
+		}
+		// Close button in the title bar.
+		if (inside(mx, my, this.closeX - 2, this.closeY - 2, CLOSE_SIZE + 4, CLOSE_SIZE + 4)) {
+			onClose();
+			return true;
+		}
+		// Level Up sound picker popup.
+		if (this.soundPopupOpen) {
+			Rect popup = soundPopupRect();
+			if (popup != null && popup.contains(mx, my)) {
+				if (soundSearchBoxRect(popup).contains(mx, my)) {
+					setFocus(Focus.SOUND_SEARCH);
 					return true;
 				}
-				if (!insideRarityButton(x, y)) {
-					// Click outside the open dropdown only closes it, except on an action button:
-					// the dropdown closes and the button click still goes through.
-					this.rarityOpen = false;
-					if (!insideActionRow(x, y)) {
+				int listTop = soundListTop(popup);
+				int listBottom = soundListBottom(popup);
+				if (my >= listTop && my < listBottom) {
+					updateSoundScroll(popup);
+					int index = (int) ((my - listTop + this.soundScroll) / SOUND_POPUP_ROW_HEIGHT);
+					if (index >= 0 && index < this.soundResults.size()) {
+						selectSound(this.soundResults.get(index));
+					}
+				}
+			} else {
+				closeSoundPopup();
+			}
+			return true;
+		}
+		// Item rarities checklist popup.
+		if (this.rarityOpen) {
+			Rect popup = rarityPopupRect();
+			if (popup != null && popup.contains(mx, my)) {
+				int index = (int) ((my - (popup.y + 1)) / POPUP_ROW_HEIGHT);
+				List<DropTier> tiers = DropTier.itemTiers();
+				if (index >= 0 && index < tiers.size()) {
+					toggleRarity(tiers.get(index));
+				}
+			} else {
+				this.rarityOpen = false;
+			}
+			return true;
+		}
+		// Test Animation rarity picker popup.
+		if (this.testMenuOpen) {
+			Rect popup = testPopupRect();
+			if (popup != null && popup.contains(mx, my)) {
+				int index = (int) ((my - (popup.y + 1)) / POPUP_ROW_HEIGHT);
+				DropTier[] tiers = DropTier.values();
+				if (index >= 0 && index < tiers.length) {
+					this.testMenuOpen = false;
+					testAnimation(tiers[index]);
+				}
+			} else {
+				this.testMenuOpen = false;
+			}
+			return true;
+		}
+		// Search icon and field.
+		if (inside(mx, my, this.searchX, this.searchY, SEARCH_ICON_SIZE, SEARCH_ICON_SIZE)) {
+			setFocus(Focus.SEARCH);
+			return true;
+		}
+		boolean searchActive = this.focus == Focus.SEARCH || !this.searchText.isEmpty();
+		if (searchActive && inside(mx, my, searchFieldX(), this.searchY + 2, searchFieldWidth(), FIELD_HEIGHT)) {
+			setFocus(Focus.SEARCH);
+			return true;
+		}
+		// Categories panel.
+		for (CatRow row : categoryRows()) {
+			if (mx >= this.windowX && mx < this.catsInnerRight
+					&& my >= row.centerY - 7 && my < row.centerY + 8) {
+				boolean arrowClick = row.hasChildren && mx >= this.windowX + 16 && mx < this.windowX + 40;
+				onCategoryClick(row.kind, arrowClick);
+				return true;
+			}
+		}
+		// Options panel.
+		boolean inOptions = mx > this.optsInnerLeft && mx < this.optsInnerRight
+				&& my > this.innerTop && my < this.innerBottom;
+		if (inOptions) {
+			if (mx >= this.optsInnerRight - 12 && mx <= this.optsInnerRight - 4
+					&& my >= this.innerTop + 5 && my <= this.innerBottom - 5
+					&& this.maxOptionsScroll > 0) {
+				this.draggingOptionsBar = true;
+				scrollFromBar(my);
+				return true;
+			}
+			for (PlacedOpt placed : this.placedOptions) {
+				if (mx < placed.x || mx >= placed.x + placed.w || my < placed.y || my >= placed.y + placed.h) {
+					continue;
+				}
+				switch (placed.opt.kind) {
+					case ACCORDION -> {
+						if ("valueFilter".equals(placed.opt.id)) {
+							this.valueFilterOpen = !this.valueFilterOpen;
+						} else if ("levelUp".equals(placed.opt.id)) {
+							this.levelUpOpen = !this.levelUpOpen;
+						}
+						layoutOptions();
+						return true;
+					}
+					case BOOL -> {
+						toggleBool(placed.opt.id);
+						return true;
+					}
+					case DROPDOWN -> {
+						this.rarityOpen = true;
+						this.testMenuOpen = false;
+						setFocus(Focus.NONE);
+						return true;
+					}
+					case SOUND -> {
+						openSoundPopup();
+						return true;
+					}
+					case VALUE -> {
+						setFocus(Focus.MIN_VALUE);
+						return true;
+					}
+					case SLIDER -> {
+						int sx = sliderX(placed);
+						if (mx >= sx - 3 && mx <= sx + SLIDER_WIDTH + 3
+								&& my >= placed.y + 21 && my <= placed.y + 39) {
+							this.draggingSlider = placed.opt.id;
+							setVolumeFromMouse(placed.opt.id, mx, sx);
+						}
+						setFocus(Focus.NONE);
+						return true;
+					}
+					case TEST -> {
+						Rect button = testButtonRect(placed);
+						if (button.contains(mx, my)) {
+							onTestButton(placed.opt.id);
+						}
+						setFocus(Focus.NONE);
+						return true;
+					}
+					case BUTTONS -> {
+						int bw = buttonWidth(placed);
+						int bx = placed.x + 5;
+						int by = placed.y + 23;
+						if (my >= by && my < by + 16) {
+							if (mx >= bx && mx < bx + bw) {
+								this.testMenuOpen = true;
+								this.rarityOpen = false;
+								setFocus(Focus.NONE);
+								return true;
+							}
+							if (mx >= bx + bw + 4 && mx < bx + 2 * bw + 4) {
+								refreshPrices();
+								return true;
+							}
+							if (mx >= bx + 2 * (bw + 4) && mx < bx + 3 * bw + 8) {
+								refreshItems();
+								return true;
+							}
+						}
 						return true;
 					}
 				}
+			}
+			setFocus(Focus.NONE);
+			return true;
+		}
+		setFocus(Focus.NONE);
+		return true;
+	}
+
+	@Override
+	public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
+		if (event.button() == 1) {
+			if (this.draggingSlider != null) {
+				PlacedOpt placed = placedOption(this.draggingSlider);
+				if (placed != null) {
+					setVolumeFromMouse(this.draggingSlider, event.x(), sliderX(placed));
+					return true;
+				}
+			}
+			if (this.draggingOptionsBar) {
+				scrollFromBar(event.y());
+				return true;
+			}
+		}
+		return super.mouseDragged(event, dragX, dragY);
+	}
+
+	@Override
+	public boolean mouseReleased(MouseButtonEvent event) {
+		boolean wasDragging = this.draggingSlider != null || this.draggingOptionsBar;
+		this.draggingSlider = null;
+		this.draggingOptionsBar = false;
+		return wasDragging || super.mouseReleased(event);
+	}
+
+	@Override
+	public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+		if (this.soundPopupOpen) {
+			Rect popup = soundPopupRect();
+			if (popup != null && popup.contains(mouseX, mouseY)) {
+				updateSoundScroll(popup);
+				if (this.soundMaxScroll > 0) {
+					this.soundScroll = Math.max(0, Math.min(this.soundMaxScroll,
+							this.soundScroll - (int) Math.round(scrollY * 20)));
+				}
+				return true;
+			}
+			closeSoundPopup();
+		}
+		if (mouseX > this.optsInnerLeft && mouseX < this.optsInnerRight
+				&& mouseY > this.innerTop && mouseY < this.innerBottom && this.maxOptionsScroll > 0) {
+			this.rarityOpen = false;
+			this.testMenuOpen = false;
+			this.optionsScroll -= (int) Math.round(scrollY * 20);
+			this.optionsScroll = Math.max(0, Math.min(this.maxOptionsScroll, this.optionsScroll));
+			return true;
+		}
+		return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
+	}
+
+	@Override
+	public boolean keyPressed(KeyEvent event) {
+		if (this.focus != Focus.NONE) {
+			if (event.isEscape() || event.key() == InputConstants.KEY_RETURN
+					|| event.key() == InputConstants.KEY_NUMPADENTER) {
+				if (this.focus == Focus.SOUND_SEARCH) {
+					closeSoundPopup();
+				} else {
+					setFocus(Focus.NONE);
+				}
+				return true;
+			}
+			if (event.key() == InputConstants.KEY_BACKSPACE) {
+				if (this.focus == Focus.SEARCH) {
+					if (!this.searchText.isEmpty()) {
+						this.searchText = this.searchText.substring(0, this.searchText.length() - 1);
+						onSearchChanged();
+					}
+				} else if (this.focus == Focus.MIN_VALUE) {
+					if (!this.minValueText.isEmpty()) {
+						this.minValueText = this.minValueText.substring(0, this.minValueText.length() - 1);
+						onMinValueChanged();
+					}
+				} else if (this.focus == Focus.SOUND_SEARCH) {
+					if (!this.soundSearch.isEmpty()) {
+						this.soundSearch = this.soundSearch.substring(0, this.soundSearch.length() - 1);
+						refreshSoundResults();
+					}
+				}
+				return true;
+			}
+			return true;
+		}
+		if (event.isEscape()) {
+			if (this.soundPopupOpen) {
+				closeSoundPopup();
+				return true;
 			}
 			if (this.testMenuOpen) {
-				if (!insideTestPopup(x, y) && !insideTestButton(x, y)) {
-					// Click outside the open picker closes it; action buttons still get the click.
-					this.testMenuOpen = false;
-					rebuildWidgets();
-					if (!insideActionRow(x, y)) {
-						return true;
+				this.testMenuOpen = false;
+				return true;
+			}
+			if (this.rarityOpen) {
+				this.rarityOpen = false;
+				return true;
+			}
+		}
+		return super.keyPressed(event);
+	}
+
+	@Override
+	public boolean charTyped(CharacterEvent event) {
+		if (this.focus == Focus.NONE) {
+			return super.charTyped(event);
+		}
+		if (event.isAllowedChatCharacter()) {
+			String typed = event.codepointAsString();
+			if (typed.length() == 1) {
+				char c = typed.charAt(0);
+				if (this.focus == Focus.SEARCH) {
+					if (!Character.isISOControl(c) && this.searchText.length() < 50) {
+						this.searchText += c;
+						onSearchChanged();
+					}
+				} else if (this.focus == Focus.MIN_VALUE) {
+					if (c >= '0' && c <= '9' && this.minValueText.length() < 18) {
+						this.minValueText += c;
+						onMinValueChanged();
+					}
+				} else if (this.focus == Focus.SOUND_SEARCH) {
+					if (!Character.isISOControl(c) && this.soundSearch.length() < 40) {
+						this.soundSearch += c;
+						refreshSoundResults();
 					}
 				}
 			}
-			if (x >= this.closeX && x < this.closeX + CLOSE_SIZE
-					&& y >= this.closeY && y < this.closeY + CLOSE_SIZE) {
-				onClose();
-				return true;
-			}
-			if (insideRow(x, y, this.aboutRowY)) {
-				// About always opens its page and collapses the categories; clicking it again keeps it open.
-				this.page = Page.ABOUT;
-				this.miscExpanded = false;
-				rebuildWidgets();
-				return true;
-			}
-			if (insideRow(x, y, this.miscRowY)) {
-				this.miscExpanded = !this.miscExpanded;
-				if (!this.miscExpanded && this.page == Page.DROP_ANIMATIONS) {
-					this.page = Page.NONE;
-				}
-				rebuildWidgets();
-				return true;
-			}
-			if (this.dropRowY >= 0 && insideRow(x, y, this.dropRowY)) {
-				this.page = this.page == Page.DROP_ANIMATIONS ? Page.NONE : Page.DROP_ANIMATIONS;
-				rebuildWidgets();
-				return true;
-			}
 		}
-		return super.mouseClicked(event, doubleClick);
-	}
-
-	private boolean insideRow(double x, double y, int rowY) {
-		return x >= this.leftX && x < this.leftX + this.leftWidth
-				&& y >= rowY && y < rowY + CATEGORY_ROW_HEIGHT;
-	}
-
-	// ------------------------------------------------------------------ item rarities dropdown
-
-	private int rarityListWidth() {
-		return Math.max(this.rarityButton.getWidth(), RARITY_LIST_MIN_WIDTH);
-	}
-
-	private int rarityListX() {
-		return Math.max(this.rightX + 4,
-				Math.min(this.rarityButton.getX(), this.rightX + this.rightWidth - rarityListWidth() - 4));
-	}
-
-	private int rarityListY() {
-		int below = this.rarityButton.getY() + this.rarityButton.getHeight();
-		int height = DropTier.itemTiers().size() * RARITY_ROW_HEIGHT;
-		return Math.max(this.panelTop + 2, Math.min(below, this.panelBottom - height - 4));
-	}
-
-	private boolean insideRarityButton(double x, double y) {
-		return x >= this.rarityButton.getX() && x < this.rarityButton.getX() + this.rarityButton.getWidth()
-				&& y >= this.rarityButton.getY() && y < this.rarityButton.getY() + this.rarityButton.getHeight();
-	}
-
-	private boolean insideRarityList(double x, double y) {
-		int listX = rarityListX();
-		int listY = rarityListY();
-		return x >= listX && x < listX + rarityListWidth()
-				&& y >= listY && y < listY + DropTier.itemTiers().size() * RARITY_ROW_HEIGHT;
-	}
-
-	private void toggleRarity(DropTier tier) {
-		Set<DropTier> selected = this.mod.config().itemRarities();
-		if (!selected.remove(tier)) {
-			selected.add(tier);
-		}
-		this.rarityButton.setMessage(Component.literal(raritySummary()));
-		saveNow();
-	}
-
-	private String raritySummary() {
-		Set<DropTier> selected = this.mod.config().itemRarities();
-		if (selected.size() >= DropTier.itemTiers().size()) {
-			return "All";
-		}
-		if (selected.isEmpty()) {
-			return "None";
-		}
-		if (selected.size() == 1) {
-			return selected.iterator().next().displayName();
-		}
-		return selected.size() + " selected";
-	}
-
-	// ------------------------------------------------------------------ test animation picker
-
-	private int testButtonWidth() {
-		return Math.max(24, (this.rightWidth - 24 - 8) / 3);
-	}
-
-	private int testMenuWidth() {
-		return Math.max(testButtonWidth(), 96);
-	}
-
-	private int testMenuX() {
-		return Math.max(this.rightX + 4,
-				Math.min(this.rightX + 12, this.rightX + this.rightWidth - testMenuWidth() - 4));
-	}
-
-	private int testMenuY() {
-		int height = DropTier.values().length * TEST_ROW_HEIGHT;
-		return Math.max(this.panelTop + 2, this.actionY - height - 2);
-	}
-
-	private boolean insideTestButton(double x, double y) {
-		return x >= this.rightX + 12 && x < this.rightX + 12 + testButtonWidth()
-				&& y >= this.actionY && y < this.actionY + ROW_HEIGHT;
-	}
-
-	private boolean insideActionRow(double x, double y) {
-		int left = this.rightX + 12;
-		int right = left + 3 * testButtonWidth() + 8;
-		return x >= left && x < right && y >= this.actionY && y < this.actionY + ROW_HEIGHT;
-	}
-
-	private boolean insideTestPopup(double x, double y) {
-		int menuX = testMenuX();
-		int menuY = testMenuY();
-		return x >= menuX && x < menuX + testMenuWidth()
-				&& y >= menuY && y < menuY + DropTier.values().length * TEST_ROW_HEIGHT;
-	}
-
-	private void drawTestPopupFrame(GuiGraphicsExtractor g) {
-		drawFrame(g, testMenuX(), testMenuY(), testMenuWidth(),
-				DropTier.values().length * TEST_ROW_HEIGHT, 2, COLOR_OUTER_BG);
-	}
-
-	private void drawRarityDropdown(GuiGraphicsExtractor g, int mouseX, int mouseY) {
-		int x = rarityListX();
-		int y = rarityListY();
-		int width = rarityListWidth();
-		int height = DropTier.itemTiers().size() * RARITY_ROW_HEIGHT;
-		drawFrame(g, x, y, width, height, 2, COLOR_OUTER_BG);
-		Set<DropTier> selected = this.mod.config().itemRarities();
-		for (int i = 0; i < DropTier.itemTiers().size(); i++) {
-			DropTier tier = DropTier.itemTiers().get(i);
-			int rowY = y + i * RARITY_ROW_HEIGHT;
-			if (mouseX >= x && mouseX < x + width && mouseY >= rowY && mouseY < rowY + RARITY_ROW_HEIGHT) {
-				g.fill(x + 1, rowY, x + width - 1, rowY + RARITY_ROW_HEIGHT, 0x30FFFFFF);
-			}
-			boolean checked = selected.contains(tier);
-			int textX = x + 5;
-			if (checked) {
-				g.text(this.font, "\u2714", textX, rowY + 3, COLOR_GREEN, true);
-			}
-			int labelX = textX + this.font.width("\u2714") + 3;
-			g.text(this.font, tier.displayName(), labelX, rowY + 3,
-					0xFF000000 | (tier.accentColor() & 0xFFFFFF), true);
-		}
+		return true;
 	}
 
 	// ------------------------------------------------------------------ rendering
 
+	private boolean scissorOn(GuiGraphicsExtractor g, int x0, int y0, int x1, int y1) {
+		if (x1 <= x0 || y1 <= y0) {
+			return false;
+		}
+		g.enableScissor(x0, y0, x1, y1);
+		return true;
+	}
+
 	@Override
 	public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
-		// Outer grey-bordered frame around the title and both panels (70% centered area only).
-		// A margin keeps the thicker outer border visible on the left, right and bottom too.
-		int outerTop = this.panelTop - TITLE_BAR_HEIGHT;
-		drawFrame(g, this.leftX - OUTER_PADDING, outerTop,
-				this.rightX + this.rightWidth - this.leftX + 2 * OUTER_PADDING,
-				this.panelBottom - outerTop + OUTER_PADDING, 3, COLOR_OUTER_BG);
-		String titleText = this.title.getString();
-		g.text(this.font, titleText, (this.width - this.font.width(titleText)) / 2,
-				outerTop + 5, COLOR_PALE_PINK, true);
-		boolean closeHovered = mouseX >= this.closeX && mouseX < this.closeX + CLOSE_SIZE
-				&& mouseY >= this.closeY && mouseY < this.closeY + CLOSE_SIZE;
+		layoutOptions();
+		if (this.rarityOpen && rarityPopupRect() == null) {
+			this.rarityOpen = false;
+		}
+		if (this.testMenuOpen && testPopupRect() == null) {
+			this.testMenuOpen = false;
+		}
+		if (this.soundPopupOpen && soundPopupRect() == null) {
+			closeSoundPopup();
+		}
+
+		int x = this.windowX;
+		int y = this.windowY;
+
+		// Dimmed full-screen backdrop like MoulConfig.
+		g.fillGradient(0, 0, this.width, this.height, 0x80101010, 0x90101010);
+		// Window frame and title bar.
+		drawDarkRect(g, x, y, this.windowWidth, this.windowHeight, false);
+		drawDarkRect(g, x + 4, y + 5, this.windowWidth - 9, 20, false);
+		drawCenteredScaledMaxWidth(g, this.modTitle, x + this.windowWidth / 2F, y + 10, COLOR_TITLE,
+				Math.max(40, this.windowWidth - 130), false);
+		boolean closeHovered = inside(mouseX, mouseY, this.closeX - 2, this.closeY - 2,
+				CLOSE_SIZE + 4, CLOSE_SIZE + 4);
 		if (closeHovered) {
-			g.fill(this.closeX, this.closeY, this.closeX + CLOSE_SIZE, this.closeY + CLOSE_SIZE, 0x40FFFFFF);
+			g.fill(this.closeX, this.closeY, this.closeX + CLOSE_SIZE, this.closeY + CLOSE_SIZE, 0x30FFFFFF);
 		}
 		g.centeredText(this.font, "X", this.closeX + CLOSE_SIZE / 2, this.closeY + 3,
-				closeHovered ? COLOR_RED : COLOR_MUTED);
-
-		// --- left panel: Categories with expandable submenu ---
-		drawPanel(g, this.leftX, this.panelTop, this.leftWidth, this.panelBottom - this.panelTop);
-		int leftCenter = this.leftX + this.leftWidth / 2;
-		g.centeredText(this.font, "Categories", leftCenter, this.panelTop + 9, COLOR_PALE_PINK);
-
-		// Expanded Miscellaneous category and its subcategory get a grey background.
-		if (this.miscExpanded) {
-			g.fill(this.leftX + 2, this.miscRowY, this.leftX + this.leftWidth - 2,
-					this.dropRowY + CATEGORY_ROW_HEIGHT, COLOR_PANEL_BORDER);
+				closeHovered ? COLOR_RED : COLOR_TITLE);
+		int titleWidth = this.font.width(this.modTitle);
+		if (this.status != null && !this.status.getString().isEmpty()) {
+			int statusRight = this.closeX - 6;
+			int statusLeft = x + this.windowWidth / 2 + titleWidth / 2 + 8;
+			drawRightScaledMaxWidth(g, this.status.getString(), statusRight, y + 10, this.statusColor,
+					statusRight - statusLeft, false);
 		}
 
-		boolean aboutHovered = isMouseOver(mouseX, mouseY, this.aboutRowY);
-		if (aboutHovered) {
-			g.fill(this.leftX + 2, this.aboutRowY, this.leftX + this.leftWidth - 2,
-					this.aboutRowY + CATEGORY_ROW_HEIGHT, 0x30FFFFFF);
+		// --- left panel: Categories ---
+		drawDarkRect(g, x + 4, y + 29, this.leftPanelWidth, this.windowHeight - 34, false);
+		drawCenteredScaledMaxWidth(g, "Categories", x + 4 + this.leftPanelWidth / 2F, y + 40,
+				COLOR_CATEGORIES_HEADER, Math.max(20, this.leftPanelWidth - 8), false);
+		drawInnerBox(g, this.catsInnerLeft, this.innerTop, this.catsInnerRight, this.innerBottom, 0xFF28282E);
+		boolean catClipped = scissorOn(g, this.catsInnerLeft + 1, this.innerTop + 1,
+				this.catsInnerRight - 1, this.innerBottom - 1);
+		drawCategories(g);
+		if (catClipped) {
+			g.disableScissor();
 		}
-		g.centeredText(this.font, "About", leftCenter, this.aboutRowY + 6, COLOR_TEXT);
-
-		boolean miscHovered = isMouseOver(mouseX, mouseY, this.miscRowY);
-		g.text(this.font, this.miscExpanded ? "▼" : "▶", this.leftX + 10, this.miscRowY + 6,
-				COLOR_TEXT, true);
-		if (miscHovered) {
-			g.fill(this.leftX + 2, this.miscRowY, this.leftX + this.leftWidth - 2,
-					this.miscRowY + CATEGORY_ROW_HEIGHT, 0x30FFFFFF);
-		}
-		g.centeredText(this.font, "Miscellaneous", leftCenter, this.miscRowY + 6, COLOR_TEXT);
-
-		if (this.miscExpanded) {
-			boolean dropHovered = isMouseOver(mouseX, mouseY, this.dropRowY);
-			if (dropHovered) {
-				g.fill(this.leftX + 2, this.dropRowY, this.leftX + this.leftWidth - 2,
-						this.dropRowY + CATEGORY_ROW_HEIGHT, 0x30FFFFFF);
-			}
-			g.text(this.font, "Drop Animations", this.leftX + 24, this.dropRowY + 6,
-					this.page == Page.DROP_ANIMATIONS ? COLOR_PALE_RED : COLOR_MUTED, true);
-		}
+		// Category scrollbar.
+		g.fill(this.catsInnerLeft + 2, this.innerTop + 5, this.catsInnerLeft + 7, this.innerBottom - 5,
+				0xFF101010);
+		int catDist = Math.max(0, this.innerBottom - this.innerTop - 12);
+		g.fill(this.catsInnerLeft + 3, this.innerTop + 6, this.catsInnerLeft + 6,
+				this.innerTop + 6 + catDist, 0xFF303030);
 
 		// --- right panel: settings ---
-		drawPanel(g, this.rightX, this.panelTop, this.rightWidth, this.panelBottom - this.panelTop);
+		drawDarkRect(g, x + this.leftPanelWidth + 9, y + 29, this.windowWidth - this.leftPanelWidth - 14,
+				this.windowHeight - 34, false);
+		boolean searchActive = this.focus == Focus.SEARCH || !this.searchText.isEmpty();
+		int searchLen = searchFieldWidth();
+		int rightStuff = 20 + (searchActive ? 5 + searchLen : 0);
+		drawLeftScaledMaxWidth(g, categoryDescription(), this.optsInnerLeft + 1, y + 40,
+				COLOR_CATEGORY_DESCRIPTION, this.optsInnerRight - this.optsInnerLeft - rightStuff - 10, false);
+		drawSearchIcon(g, this.searchX, this.searchY);
+		if (searchActive) {
+			drawTextBox(g, searchFieldX(), this.searchY + 2, searchLen, FIELD_HEIGHT, this.searchText,
+					this.focus == Focus.SEARCH, true);
+		}
+		drawInnerBox(g, this.optsInnerLeft, this.innerTop, this.optsInnerRight, this.innerBottom, 0xFF303036);
 
-		if (this.page == Page.ABOUT) {
-			int center = this.rightX + this.rightWidth / 2;
-			int centerY = (this.panelTop + this.panelBottom) / 2;
-			float nameScale = Math.min(2.0F, Math.max(1.0F, (this.rightWidth - 16.0F) / Math.max(1, this.font.width(this.modName))));
-			scaledText(g, this.modName, center, centerY - 12, COLOR_PALE_PINK, nameScale);
-			g.centeredText(this.font, "Version " + this.modVersion, center, centerY + 12, COLOR_PALE_PINK);
-		} else if (isPageOpen()) {
-			String[] labels = this.compact ? LABELS_COMPACT : LABELS_FULL;
-			for (int row = 0; row < ROW_COUNT; row++) {
-				if (this.compact) {
-					g.text(this.font, labels[row], controlX(row), rowY(row % 4), COLOR_TEXT);
-				} else {
-					g.text(this.font, labels[row], this.rightX + 12, rowY(row) + 6, COLOR_TEXT);
+		boolean optionsClipped = scissorOn(g, this.optsInnerLeft + 1, this.innerTop + 1,
+				this.optsInnerRight - 1, this.innerBottom - 1);
+		if (isSearching()) {
+			if (this.placedOptions.isEmpty()) {
+				drawPlaceholder(g, "No options found.", "Try a different search.");
+			} else {
+				drawPlacedOptions(g, mouseX, mouseY);
+			}
+		} else if (this.page == Page.ABOUT) {
+			drawAboutPage(g);
+		} else if (this.page == Page.DROP_ANIMATIONS || this.page == Page.MISC || this.page == Page.TEST) {
+			drawPlacedOptions(g, mouseX, mouseY);
+		} else {
+			drawPlaceholder(g, "Choose a subcategory", "Select a subcategory on the left to view its settings.");
+		}
+		if (optionsClipped) {
+			g.disableScissor();
+		}
+		drawOptionsScrollbar(g);
+
+		// Popups are drawn above everything else.
+		if (this.rarityOpen) {
+			drawRarityPopup(g, mouseX, mouseY);
+		}
+		if (this.testMenuOpen) {
+			drawTestPopup(g, mouseX, mouseY);
+		}
+		if (this.soundPopupOpen) {
+			drawSoundPopup(g, mouseX, mouseY);
+		}
+	}
+
+	private void drawCategories(GuiGraphicsExtractor g) {
+		List<CatRow> rows = categoryRows();
+		float textScale = 1.0F;
+		for (CatRow row : rows) {
+			int textWidth = this.font.width(row.label);
+			int maxText = Math.max(30, 100 - row.indent * 10 + (this.leftPanelWidth - BASE_LEFT_PANEL_WIDTH));
+			if (textWidth > 0) {
+				textScale = Math.min(textScale, maxText / (float) textWidth);
+			}
+		}
+		for (CatRow row : rows) {
+			int color = row.selected ? COLOR_CATEGORY_SELECTED
+					: (row.kind == KIND_DROP ? COLOR_SUBCATEGORY : COLOR_CATEGORY);
+			float anchorX = this.windowX + (this.leftPanelWidth + 20 + Math.max(0, row.indent - 1) * 10) / 2F;
+			int textWidth = this.font.width(row.label);
+			g.pose().pushMatrix();
+			g.pose().translate(anchorX, row.centerY - 4);
+			g.pose().scale(textScale, textScale);
+			g.text(this.font, row.label, -textWidth / 2, 0, color, false);
+			g.pose().popMatrix();
+			if (row.selected) {
+				int half = (int) (textWidth * textScale / 2);
+				g.fill((int) anchorX - half, row.centerY + 6, (int) anchorX + half, row.centerY + 7, color);
+			}
+			if (row.hasChildren) {
+				int indentOffset = Math.max(0, row.indent - 1) * 10;
+				drawTriangle(g, this.windowX + 24 + indentOffset, row.centerY - 3, 6, row.expanded, COLOR_TEXT);
+				if (row.expanded) {
+					int lineX = this.windowX + 27 + indentOffset;
+					g.fill(lineX, row.centerY + 6, lineX + 1, row.centerY + 6 + CATEGORY_ROW_HEIGHT,
+							COLOR_SEPARATOR);
 				}
 			}
-			int center = this.rightX + this.rightWidth / 2;
-			int statusTextY = this.compact ? this.statusY : this.statusY;
-			if (statusTextY + 9 <= this.panelBottom) {
-				g.centeredText(this.font, this.status, center, statusTextY, this.statusColor);
+		}
+	}
+
+	/** MoulConfig dark panel: 1px light top/left border, 1px dark bottom/right border, dark body. */
+	private void drawDarkRect(GuiGraphicsExtractor g, int x, int y, int width, int height, boolean shadow) {
+		if (width <= 0 || height <= 0) {
+			return;
+		}
+		g.fill(x, y, x + 1, y + height, 0xFF303036);
+		g.fill(x + 1, y, x + width, y + 1, 0xFF303036);
+		g.fill(x + width - 1, y + 1, x + width, y + height, 0xFF101016);
+		g.fill(x + 1, y + height - 1, x + width - 1, y + height, 0xFF101016);
+		g.fill(x + 1, y + 1, x + width - 1, y + height - 1, 0xFF202026);
+		if (shadow) {
+			g.fill(x + width, y + 2, x + width + 2, y + height + 2, 0x70000000);
+			g.fill(x + 2, y + height, x + width, y + height + 2, 0x70000000);
+		}
+	}
+
+	/** Recessed inner box of the category and options panels. */
+	private void drawInnerBox(GuiGraphicsExtractor g, int left, int top, int right, int bottom,
+			int rightBottomColor) {
+		if (right - left < 2 || bottom - top < 2) {
+			return;
+		}
+		g.fill(left, top, left + 1, bottom, 0xFF08080E);
+		g.fill(left + 1, top, right, top + 1, 0xFF08080E);
+		g.fill(right - 1, top + 1, right, bottom, rightBottomColor);
+		g.fill(left + 1, bottom - 1, right - 1, bottom, rightBottomColor);
+		g.fill(left + 1, top + 1, right - 1, bottom - 1, 0x6008080E);
+	}
+
+	private void drawOptionsScrollbar(GuiGraphicsExtractor g) {
+		int trackX = this.optsInnerRight - 10;
+		g.fill(trackX, this.innerTop + 5, trackX + 5, this.innerBottom - 5, 0xFF101010);
+		int dist = Math.max(0, this.innerBottom - this.innerTop - 12);
+		float size = this.optionsTotalHeight <= 0 ? 1.0F
+				: Math.min(1.0F, (this.innerBottom - this.innerTop - 2)
+						/ (float) Math.max(1, this.optionsTotalHeight + 5));
+		float start = this.optionsTotalHeight <= 0 ? 0.0F
+				: Math.min(1.0F, this.optionsScroll / (float) Math.max(1, this.optionsTotalHeight));
+		float end = Math.min(1.0F, start + size);
+		int y0 = this.innerTop + 6 + (int) (dist * start);
+		int y1 = this.innerTop + 6 + (int) (dist * end);
+		if (y1 - y0 < 4) {
+			y1 = Math.min(this.innerBottom - 6, y0 + 4);
+		}
+		g.fill(trackX + 1, y0, trackX + 4, y1, 0xFF303030);
+	}
+
+	private void drawPlacedOptions(GuiGraphicsExtractor g, int mouseX, int mouseY) {
+		for (PlacedOpt placed : this.placedOptions) {
+			if (placed.y + placed.h < this.innerTop || placed.y > this.innerBottom) {
+				continue;
 			}
+			drawOption(g, placed, mouseX, mouseY);
+		}
+	}
+
+	private void drawOption(GuiGraphicsExtractor g, PlacedOpt placed, int mouseX, int mouseY) {
+		Opt opt = placed.opt;
+		if (opt.kind == OptKind.ACCORDION) {
+			drawDarkRect(g, placed.x, placed.y, placed.w, placed.h, true);
+			if (inside(mouseX, mouseY, placed.x, placed.y, placed.w, placed.h)) {
+				g.fill(placed.x + 1, placed.y + 1, placed.x + placed.w - 1, placed.y + placed.h - 1, 0x18FFFFFF);
+			}
+			drawTriangle(g, placed.x + 6, placed.y + 6, 7, isAccordionOpen(opt.id), COLOR_TEXT);
+			g.text(this.font, opt.title, placed.x + 18, placed.y + 6, COLOR_DESCRIPTION, false);
+			return;
+		}
+		drawDarkRect(g, placed.x, placed.y, placed.w, placed.h - 2, true);
+		if (opt.kind == OptKind.BUTTONS) {
+			drawCenteredScaledMaxWidth(g, opt.title, placed.x + placed.w / 2F, placed.y + 5,
+					COLOR_OPTION_NAME, placed.w - 10, true);
+			int bw = buttonWidth(placed);
+			int bx = placed.x + 5;
+			int by = placed.y + 23;
+			drawButton(g, bx, by, bw, 16, "Test Animation",
+					inside(mouseX, mouseY, bx, by, bw, 16) || this.testMenuOpen, false);
+			drawButton(g, bx + bw + 4, by, bw, 16, "Refresh Prices",
+					inside(mouseX, mouseY, bx + bw + 4, by, bw, 16), false);
+			drawButton(g, bx + 2 * (bw + 4), by, bw, 16, "Refresh Items",
+					inside(mouseX, mouseY, bx + 2 * (bw + 4), by, bw, 16), false);
+			return;
+		}
+		drawCenteredScaledMaxWidth(g, opt.title, placed.x + placed.w / 6F, placed.y + 5,
+				COLOR_OPTION_NAME, Math.max(20, placed.w / 3 - 10), true);
+		drawDescription(g, opt.description, placed.x + 5 + placed.w / 3, placed.y + 5,
+				placed.w * 2 / 3, placed.h - 5);
+		if (opt.kind == OptKind.TEST) {
+			Rect button = testButtonRect(placed);
+			drawButton(g, button.x, button.y, button.w, button.h, "Test", button.contains(mouseX, mouseY),
+					false);
+			return;
+		}
+		switch (opt.kind) {
+			case BOOL -> {
+				float progress = switchProgress(opt.id, boolValue(opt.id));
+				drawSwitch(g, controlX(placed, SWITCH_WIDTH), placed.y + 23, progress);
+			}
+			case DROPDOWN -> {
+				int cx = controlX(placed, DROPDOWN_WIDTH);
+				int cy = placed.y + 23;
+				drawDarkRect(g, cx, cy, DROPDOWN_WIDTH, DROPDOWN_HEIGHT, false);
+				drawTriangle(g, cx + DROPDOWN_WIDTH - 12, cy + 4, 6, true, COLOR_TEXT);
+				drawLeftScaledMaxWidth(g, raritySummary(), cx + 3, cy + 3, 0xFFA0A0A0,
+						DROPDOWN_WIDTH - 16, false);
+			}
+			case SOUND -> {
+				int cx = controlX(placed, DROPDOWN_WIDTH);
+				int cy = placed.y + 23;
+				drawDarkRect(g, cx, cy, DROPDOWN_WIDTH, DROPDOWN_HEIGHT, false);
+				drawTriangle(g, cx + DROPDOWN_WIDTH - 12, cy + 4, 6, true, COLOR_TEXT);
+				String current = this.mod.config().levelUpSound;
+				drawLeftScaledMaxWidth(g, current == null ? "" : current, cx + 3, cy + 3, 0xFFA0A0A0,
+						DROPDOWN_WIDTH - 16, false);
+			}
+			case VALUE -> {
+				int cx = controlX(placed, DROPDOWN_WIDTH);
+				drawTextBox(g, cx, placed.y + 23, DROPDOWN_WIDTH, FIELD_HEIGHT, this.minValueText,
+						this.focus == Focus.MIN_VALUE, this.minValueValid);
+			}
+			case SLIDER -> {
+				int sx = sliderX(placed);
+				int sy = placed.y + 22;
+				float value = sliderValue(opt.id);
+				drawSlider(g, sx, sy, value);
+				int fx = sx + SLIDER_WIDTH + 8;
+				int fy = sy + 1;
+				g.fill(fx, fy, fx + 24, fy + FIELD_HEIGHT, 0xFFFFFFFF);
+				g.fill(fx + 1, fy + 1, fx + 23, fy + FIELD_HEIGHT - 1, 0xFF000000);
+				drawCenteredScaledMaxWidth(g, Math.round(value * 100.0F) + "%",
+						fx + 12F, fy + 3, COLOR_OPTION_NAME, 20, true);
+			}
+			default -> {
+			}
+		}
+	}
+
+	private boolean isAccordionOpen(String id) {
+		return "valueFilter".equals(id) ? this.valueFilterOpen : "levelUp".equals(id) && this.levelUpOpen;
+	}
+
+	/** Advances the toggle animation of one switch over {@link #SWITCH_ANIMATION_MS} and returns its position (0..1). */
+	private float switchProgress(String id, boolean value) {
+		float target = value ? 1.0F : 0.0F;
+		SwitchAnim anim = this.switchAnimations.computeIfAbsent(id, key -> new SwitchAnim(target));
+		long now = System.nanoTime();
+		float elapsedSeconds = Math.max(0.0F, (now - anim.lastUpdateNanos) / 1_000_000_000.0F);
+		anim.lastUpdateNanos = now;
+		float step = elapsedSeconds / (SWITCH_ANIMATION_MS / 1000.0F);
+		if (anim.progress < target) {
+			anim.progress = Math.min(target, anim.progress + step);
+		} else if (anim.progress > target) {
+			anim.progress = Math.max(target, anim.progress - step);
+		}
+		return anim.progress;
+	}
+
+	private void drawSwitch(GuiGraphicsExtractor g, int x, int y, float progress) {
+		float p = Math.max(0.0F, Math.min(1.0F, progress));
+		float eased = p * p * (3.0F - 2.0F * p);
+		// Track (48x14, from MoulConfig bar.png).
+		g.fill(x, y + 2, x + SWITCH_WIDTH, y + 11, 0xFF151517);
+		g.fill(x + 1, y + 3, x + SWITCH_WIDTH - 1, y + 10, 0xFF282828);
+		for (int i = 1; i < 4; i++) {
+			int nx = x + i * 12 - 1;
+			g.fill(nx, y + 4, nx + 1, y + 9, 0xFF151517);
+		}
+		g.fill(x, y + 11, x + SWITCH_WIDTH, y + 12, 0xFF09090B);
+		int knobX = x + Math.round(eased * (SWITCH_WIDTH - 12));
+		int main;
+		int side;
+		if (eased < 0.2F) {
+			main = 0xFFC42430;
+			side = 0xFF891E2B;
+		} else if (eased < 0.4F) {
+			main = 0xFFC46924;
+			side = 0xFF944A12;
+		} else if (eased < 0.6F) {
+			main = 0xFFC4A924;
+			side = 0xFF85710E;
+		} else if (eased < 0.8F) {
+			main = 0xFFA3C424;
+			side = 0xFF6E870E;
 		} else {
-			int center = this.rightX + this.rightWidth / 2;
-			int centerY = (this.panelTop + this.panelBottom) / 2;
-			String title = "Choose a subcategory";
-			float titleScale = Math.min(2.0F, Math.max(1.0F, (this.rightWidth - 16.0F) / Math.max(1, this.font.width(title))));
-			scaledText(g, title, center, centerY - 10, COLOR_TEXT, titleScale);
-			g.centeredText(this.font, "Pick a subcategory on the left.", center, centerY + 10, COLOR_MUTED);
+			main = 0xFF5AC54F;
+			side = 0xFF33984B;
 		}
+		// Knob (12x14, from MoulConfig toggle_on/off.png).
+		g.fill(knobX + 2, y, knobX + 10, y + 1, 0xFF151517);
+		g.fill(knobX + 1, y + 1, knobX + 11, y + 13, 0xFF151517);
+		g.fill(knobX + 2, y + 1, knobX + 10, y + 13, side);
+		g.fill(knobX + 3, y + 2, knobX + 9, y + 12, main);
+		g.fill(knobX + 2, y + 13, knobX + 10, y + 14, 0xFF09090B);
+	}
 
-		if (this.testMenuOpen) {
-			// Dark backing behind the picker buttons, drawn before the widgets so they sit on top.
-			drawTestPopupFrame(g);
+	private void drawSlider(GuiGraphicsExtractor g, int x, int y, float value) {
+		int w = SLIDER_WIDTH;
+		int pos = Math.round(Math.max(0.0F, Math.min(1.0F, value)) * w);
+		// Left and right caps.
+		g.fill(x, y + 4, x + 4, y + 11, 0xFF151517);
+		g.fill(x + 1, y + 5, x + 4, y + 10, 0xFF353535);
+		g.fill(x, y + 11, x + 4, y + 12, 0xFF09090B);
+		g.fill(x + w - 4, y + 4, x + w, y + 11, 0xFF151517);
+		g.fill(x + w - 4, y + 5, x + w - 1, y + 10, 0xFF282828);
+		g.fill(x + w - 4, y + 11, x + w, y + 12, 0xFF09090B);
+		// Filled (on) and empty (off) segments.
+		int onTo = x + Math.min(pos, w - 4);
+		if (onTo > x + 4) {
+			g.fill(x + 4, y + 4, onTo, y + 5, 0xFF151517);
+			g.fill(x + 4, y + 5, onTo, y + 10, 0xFF353535);
+			g.fill(x + 4, y + 10, onTo, y + 11, 0xFF151517);
+			g.fill(x + 4, y + 11, onTo, y + 12, 0xFF09090B);
 		}
-		// Widgets are drawn on top of the panel, like in any vanilla screen.
-		super.extractRenderState(g, mouseX, mouseY, partialTick);
-		if (this.rarityOpen && this.rarityButton != null) {
-			drawRarityDropdown(g, mouseX, mouseY);
+		int offFrom = x + Math.max(4, pos);
+		int offTo = x + w - 4;
+		if (offFrom < offTo) {
+			g.fill(offFrom, y + 4, offTo, y + 5, 0xFF151517);
+			g.fill(offFrom, y + 5, offTo, y + 10, 0xFF282828);
+			g.fill(offFrom, y + 10, offTo, y + 11, 0xFF151517);
+			g.fill(offFrom, y + 11, offTo, y + 12, 0xFF09090B);
+		}
+		// Notches.
+		for (int i = 0; i < 4; i++) {
+			int nx = x + w * i / 4 - 1;
+			int color = (nx - x) > pos ? 0xFF353535 : 0xFF282828;
+			g.fill(nx, y + 6, nx + 2, y + 10, color);
+		}
+		// Green thumb (6x16, from MoulConfig slider_button.png).
+		int tx = x + pos - 3;
+		g.fill(tx, y, tx + 6, y + 15, 0xFF151517);
+		g.fill(tx + 1, y + 1, tx + 5, y + 14, 0xFF33984B);
+		g.fill(tx + 2, y + 2, tx + 4, y + 13, 0xFF5AC54F);
+		g.fill(tx, y + 15, tx + 6, y + 16, 0xFF09090B);
+	}
+
+	private void drawButton(GuiGraphicsExtractor g, int x, int y, int w, int h, String label,
+			boolean hovered, boolean active) {
+		int face = active ? 0xFFA6A6B8 : (hovered ? 0xFFD8D8D8 : 0xFFC6C6C6);
+		g.fill(x, y, x + w, y + h, 0xFF000000);
+		g.fill(x + 1, y + 1, x + w - 1, y + h - 1, face);
+		g.fill(x + 1, y + 1, x + w - 1, y + 2, 0xFFFFFFFF);
+		g.fill(x + 1, y + 1, x + 2, y + h - 1, 0xFFFFFFFF);
+		g.fill(x + 1, y + h - 2, x + w - 1, y + h - 1, 0xFF585658);
+		g.fill(x + w - 2, y + 1, x + w - 1, y + h - 1, 0xFF585658);
+		drawCenteredScaledMaxWidth(g, label, x + w / 2F, y + (h - 9) / 2F, 0xFF303030, w - 6, false);
+	}
+
+	private void drawTextBox(GuiGraphicsExtractor g, int x, int y, int w, int h, String text,
+			boolean focused, boolean valid) {
+		int border = !valid ? COLOR_RED : (focused ? 0xFF00FF00 : 0xFFFFFFFF);
+		g.fill(x, y, x + w, y + h, border);
+		g.fill(x + 1, y + 1, x + w - 1, y + h - 1, 0xFF000000);
+		String shown = text == null ? "" : text;
+		int maxTextW = Math.max(4, w - 9);
+		while (shown.length() > 1 && this.font.width(shown) > maxTextW) {
+			shown = shown.substring(1);
+		}
+		g.text(this.font, shown, x + 4, y + 3, COLOR_OPTION_NAME, true);
+		if (focused && this.minecraft != null) {
+			this.minecraft.textInputManager().setTextInputArea(x, y, x + w, y + h);
+		}
+		if (focused && (System.currentTimeMillis() / 500L) % 2 == 0) {
+			int cx = x + 4 + this.font.width(shown) + 1;
+			if (cx > x + w - 3) {
+				cx = x + w - 3;
+			}
+			g.fill(cx, y + 3, cx + 1, y + h - 3, COLOR_OPTION_NAME);
 		}
 	}
 
-	private void drawPanel(GuiGraphicsExtractor g, int x, int y, int width, int height) {
-		drawFrame(g, x, y, width, height, 2, COLOR_PANEL_BG);
-	}
-
-	/** Draws a filled box with a grey border of the given thickness. */
-	private void drawFrame(GuiGraphicsExtractor g, int x, int y, int width, int height, int thickness,
-			int background) {
-		g.fill(x - thickness, y - thickness, x + width + thickness, y + height + thickness,
-				COLOR_PANEL_BORDER);
-		g.fill(x, y, x + width, y + height, background);
-	}
-
-	private boolean isMouseOver(double mouseX, double mouseY, int rowY) {
-		return rowY >= 0 && insideRow(mouseX, mouseY, rowY);
-	}
-
-	private void scaledText(GuiGraphicsExtractor g, String text, int centerX, int centerY, int color,
-			float scale) {
+	private void drawDescription(GuiGraphicsExtractor g, String description, int x, int y, int width,
+			int height) {
+		if (description == null || description.isEmpty()) {
+			return;
+		}
+		float scale = 1.0F;
+		List<String> lines;
+		while (true) {
+			lines = wrapText(description, (int) (width / scale) - 10);
+			if (lines.size() * scale * (this.font.lineHeight + 1) < height || scale <= 0.2F) {
+				break;
+			}
+			scale -= 0.125F;
+		}
 		g.pose().pushMatrix();
-		g.pose().translate(centerX, centerY);
+		g.pose().translate(x, y);
 		g.pose().scale(scale, scale);
-		int width = this.font.width(text);
-		g.text(this.font, text, -width / 2, -5, color, true);
+		int lineHeight = this.font.lineHeight + 1;
+		for (int i = 0; i < lines.size(); i++) {
+			g.text(this.font, lines.get(i), 0, i * lineHeight, COLOR_DESCRIPTION, false);
+		}
 		g.pose().popMatrix();
 	}
 
-	/** Vanilla-style volume slider bound to {@link RaccoonConfig#volume}. */
-	private final class VolumeSlider extends AbstractSliderButton {
-		private VolumeSlider(int x, int y, int width, int height, float initialVolume) {
-			super(x, y, width, height, Component.empty(), Math.max(0.0, Math.min(1.0, initialVolume)));
-			updateMessage();
+	private List<String> wrapText(String text, int maxWidth) {
+		List<String> lines = new ArrayList<>();
+		int limit = Math.max(8, maxWidth);
+		StringBuilder line = new StringBuilder();
+		for (String word : text.split(" ")) {
+			if (word.isEmpty()) {
+				continue;
+			}
+			String candidate = line.length() == 0 ? word : line + " " + word;
+			if (this.font.width(candidate) <= limit) {
+				line.setLength(0);
+				line.append(candidate);
+				continue;
+			}
+			if (line.length() > 0) {
+				lines.add(line.toString());
+				line.setLength(0);
+			}
+			String rest = word;
+			while (this.font.width(rest) > limit && rest.length() > 1) {
+				int cut = rest.length() - 1;
+				while (cut > 1 && this.font.width(rest.substring(0, cut)) > limit) {
+					cut--;
+				}
+				lines.add(rest.substring(0, cut));
+				rest = rest.substring(cut);
+			}
+			line.append(rest);
 		}
+		if (line.length() > 0) {
+			lines.add(line.toString());
+		}
+		if (lines.isEmpty()) {
+			lines.add("");
+		}
+		return lines;
+	}
 
-		@Override
-		protected void updateMessage() {
-			setMessage(Component.literal(Math.round(this.value * 100.0) + "%"));
-		}
+	private void drawAboutPage(GuiGraphicsExtractor g) {
+		int center = (this.optsInnerLeft + this.optsInnerRight) / 2;
+		int centerY = (this.innerTop + this.innerBottom) / 2;
+		float nameScale = Math.min(2.2F, Math.max(1.0F,
+				(this.optsInnerRight - this.optsInnerLeft - 24.0F) / Math.max(1, this.font.width(this.modName))));
+		int nameWidth = this.font.width(this.modName);
+		g.pose().pushMatrix();
+		g.pose().translate(center, centerY - 16);
+		g.pose().scale(nameScale, nameScale);
+		g.text(this.font, this.modName, -nameWidth / 2, 0, COLOR_PALE_PINK, true);
+		g.pose().popMatrix();
+		int maxWidth = Math.max(20, this.optsInnerRight - this.optsInnerLeft - 20);
+		drawCenteredScaledMaxWidth(g, "Version " + this.modVersion, center, centerY + 6,
+				COLOR_PALE_PINK, maxWidth, false);
+	}
 
-		@Override
-		protected void applyValue() {
-			RaccoonConfigScreen.this.mod.config().volume = (float) this.value;
-			RaccoonConfigScreen.this.saveNow();
+	private void drawPlaceholder(GuiGraphicsExtractor g, String title, String subtitle) {
+		int center = (this.optsInnerLeft + this.optsInnerRight) / 2;
+		int centerY = (this.innerTop + this.innerBottom) / 2;
+		float scale = Math.min(2.0F, Math.max(1.0F,
+				(this.optsInnerRight - this.optsInnerLeft - 40.0F) / Math.max(1, this.font.width(title))));
+		int titleWidth = this.font.width(title);
+		g.pose().pushMatrix();
+		g.pose().translate(center, centerY - 12);
+		g.pose().scale(scale, scale);
+		g.text(this.font, title, -titleWidth / 2, 0, COLOR_MUTED, true);
+		g.pose().popMatrix();
+		drawCenteredScaledMaxWidth(g, subtitle, center, centerY + 6, COLOR_GRAY,
+				Math.max(20, this.optsInnerRight - this.optsInnerLeft - 20), true);
+	}
+
+	private void drawSearchIcon(GuiGraphicsExtractor g, int ox, int oy) {
+		for (int row = 0; row < SEARCH_ICON.length; row++) {
+			String line = SEARCH_ICON[row];
+			for (int col = 0; col < line.length(); col++) {
+				char c = line.charAt(col);
+				int color = switch (c) {
+					case '#' -> 0xFF585858;
+					case 'a' -> 0xFFA8D0D9;
+					case 'b' -> 0xFFD0EAE9;
+					case 'c' -> 0xFFFFFFFF;
+					case 'd' -> 0xFF8BC1CD;
+					case 'e' -> 0xFF353535;
+					case 'f' -> 0xFF7BAEB7;
+					case 'g' -> 0xFF684E1E;
+					case 'h' -> 0xFF896727;
+					case 'i' -> 0xFF281E0B;
+					case 'j' -> 0xFF493615;
+					default -> 0;
+				};
+				if (color != 0) {
+					g.fill(ox + col, oy + row, ox + col + 1, oy + row + 1, color);
+				}
+			}
 		}
+	}
+
+	private void drawRarityPopup(GuiGraphicsExtractor g, int mouseX, int mouseY) {
+		Rect popup = rarityPopupRect();
+		if (popup == null) {
+			return;
+		}
+		g.fill(popup.x, popup.y, popup.x + popup.w, popup.y + popup.h, 0xFFFFFFFF);
+		g.fill(popup.x + 1, popup.y + 1, popup.x + popup.w - 1, popup.y + popup.h - 1, 0xFF202026);
+		List<DropTier> tiers = DropTier.itemTiers();
+		Set<DropTier> selected = this.mod.config().itemRarities();
+		int checkWidth = this.font.width("\u2714");
+		for (int i = 0; i < tiers.size(); i++) {
+			DropTier tier = tiers.get(i);
+			int rowY = popup.y + 1 + i * POPUP_ROW_HEIGHT;
+			if (mouseX >= popup.x + 1 && mouseX < popup.x + popup.w - 1
+					&& mouseY >= rowY && mouseY < rowY + POPUP_ROW_HEIGHT) {
+				g.fill(popup.x + 1, rowY, popup.x + popup.w - 1, rowY + POPUP_ROW_HEIGHT, 0x28FFFFFF);
+			}
+			if (selected.contains(tier)) {
+				g.text(this.font, "\u2714", popup.x + 4, rowY + 2, COLOR_GREEN, true);
+			}
+			int nameX = popup.x + 4 + checkWidth + 3;
+			g.text(this.font, tier.displayName(), nameX, rowY + 2,
+					0xFF000000 | (tier.accentColor() & 0xFFFFFF), true);
+		}
+	}
+
+	private void drawSoundPopup(GuiGraphicsExtractor g, int mouseX, int mouseY) {
+		Rect popup = soundPopupRect();
+		if (popup == null) {
+			return;
+		}
+		updateSoundScroll(popup);
+		g.fill(popup.x, popup.y, popup.x + popup.w, popup.y + popup.h, 0xFFFFFFFF);
+		g.fill(popup.x + 1, popup.y + 1, popup.x + popup.w - 1, popup.y + popup.h - 1, 0xFF202026);
+		Rect box = soundSearchBoxRect(popup);
+		drawTextBox(g, box.x, box.y, box.w, box.h, this.soundSearch, this.focus == Focus.SOUND_SEARCH, true);
+		if (this.soundSearch.isEmpty() && this.focus != Focus.SOUND_SEARCH) {
+			g.text(this.font, "Search sounds...", box.x + 4, box.y + 3, COLOR_GRAY, false);
+		}
+		int listTop = soundListTop(popup);
+		int listBottom = soundListBottom(popup);
+		int listLeft = popup.x + 1;
+		int listRight = popup.x + popup.w - 1;
+		boolean clipped = scissorOn(g, listLeft, listTop, listRight, listBottom);
+		if (this.soundResults.isEmpty()) {
+			g.text(this.font, "No sounds found.", listLeft + 4, listTop + 3, COLOR_GRAY, false);
+		} else {
+			String current = this.mod.config().levelUpSound;
+			int first = Math.max(0, this.soundScroll / SOUND_POPUP_ROW_HEIGHT);
+			int visible = soundVisibleRows(popup) + 2;
+			for (int i = first; i < Math.min(this.soundResults.size(), first + visible); i++) {
+				String id = this.soundResults.get(i);
+				int rowY = listTop + i * SOUND_POPUP_ROW_HEIGHT - this.soundScroll;
+				if (rowY + SOUND_POPUP_ROW_HEIGHT <= listTop || rowY >= listBottom) {
+					continue;
+				}
+				if (mouseX >= listLeft && mouseX < listRight && mouseY >= rowY
+						&& mouseY < rowY + SOUND_POPUP_ROW_HEIGHT) {
+					g.fill(listLeft, rowY, listRight, rowY + SOUND_POPUP_ROW_HEIGHT, 0x28FFFFFF);
+				}
+				boolean selected = id.equals(current);
+				if (selected) {
+					g.fill(listLeft, rowY, listRight, rowY + SOUND_POPUP_ROW_HEIGHT, 0x2255FFFF);
+				}
+				drawLeftScaledMaxWidth(g, id, listLeft + 4, rowY + 1, selected ? COLOR_AQUA : COLOR_OPTION_NAME,
+						Math.max(10, listRight - listLeft - 10), false);
+			}
+		}
+		if (clipped) {
+			g.disableScissor();
+		}
+		if (this.soundMaxScroll > 0) {
+			int trackX = popup.x + popup.w - 6;
+			int trackHeight = Math.max(1, listBottom - listTop);
+			g.fill(trackX, listTop, trackX + 3, listBottom, 0xFF101010);
+			int content = this.soundResults.size() * SOUND_POPUP_ROW_HEIGHT;
+			int thumbH = Math.max(8, trackHeight * trackHeight / Math.max(1, content));
+			int thumbY = listTop + (trackHeight - thumbH) * this.soundScroll / Math.max(1, this.soundMaxScroll);
+			g.fill(trackX, thumbY, trackX + 3, thumbY + thumbH, 0xFF505060);
+		}
+	}
+
+	private void drawTestPopup(GuiGraphicsExtractor g, int mouseX, int mouseY) {
+		Rect popup = testPopupRect();
+		if (popup == null) {
+			return;
+		}
+		g.fill(popup.x, popup.y, popup.x + popup.w, popup.y + popup.h, 0xFFFFFFFF);
+		g.fill(popup.x + 1, popup.y + 1, popup.x + popup.w - 1, popup.y + popup.h - 1, 0xFF202026);
+		DropTier[] tiers = DropTier.values();
+		for (int i = 0; i < tiers.length; i++) {
+			DropTier tier = tiers[i];
+			int rowY = popup.y + 1 + i * POPUP_ROW_HEIGHT;
+			if (mouseX >= popup.x + 1 && mouseX < popup.x + popup.w - 1
+					&& mouseY >= rowY && mouseY < rowY + POPUP_ROW_HEIGHT) {
+				g.fill(popup.x + 1, rowY, popup.x + popup.w - 1, rowY + POPUP_ROW_HEIGHT, 0x28FFFFFF);
+			}
+			g.text(this.font, tier.displayName(), popup.x + 5, rowY + 2,
+					0xFF000000 | (tier.accentColor() & 0xFFFFFF), true);
+		}
+	}
+
+	// ------------------------------------------------------------------ text helpers
+
+	private void drawTriangle(GuiGraphicsExtractor g, int x, int y, int size, boolean down, int color) {
+		int half = size / 2;
+		if (down) {
+			for (int row = 0; row < size; row++) {
+				int inset = row / 2;
+				int run = size - inset * 2;
+				if (run <= 0) {
+					break;
+				}
+				g.fill(x + inset, y + row, x + inset + run, y + row + 1, color);
+			}
+		} else {
+			for (int col = 0; col < size; col++) {
+				int inset = col / 2;
+				int run = size - inset * 2;
+				if (run <= 0) {
+					break;
+				}
+				g.fill(x + col, y + inset, x + col + 1, y + inset + run, color);
+			}
+		}
+	}
+
+	private void drawCenteredScaledMaxWidth(GuiGraphicsExtractor g, String text, float centerX, float topY,
+			int color, int maxWidth, boolean shadow) {
+		if (text == null || text.isEmpty() || maxWidth <= 0) {
+			return;
+		}
+		int textWidth = this.font.width(text);
+		float scale = textWidth > maxWidth && textWidth > 0 ? maxWidth / (float) textWidth : 1.0F;
+		g.pose().pushMatrix();
+		g.pose().translate(centerX, topY);
+		g.pose().scale(scale, scale);
+		g.text(this.font, text, -textWidth / 2, 0, color, shadow);
+		g.pose().popMatrix();
+	}
+
+	private void drawLeftScaledMaxWidth(GuiGraphicsExtractor g, String text, float x, float topY, int color,
+			int maxWidth, boolean shadow) {
+		if (text == null || text.isEmpty() || maxWidth <= 0) {
+			return;
+		}
+		int textWidth = this.font.width(text);
+		float scale = textWidth > maxWidth && textWidth > 0 ? maxWidth / (float) textWidth : 1.0F;
+		g.pose().pushMatrix();
+		g.pose().translate(x, topY);
+		g.pose().scale(scale, scale);
+		g.text(this.font, text, 0, 0, color, shadow);
+		g.pose().popMatrix();
+	}
+
+	private void drawRightScaledMaxWidth(GuiGraphicsExtractor g, String text, float rightX, float topY,
+			int color, int maxWidth, boolean shadow) {
+		if (text == null || text.isEmpty() || maxWidth < 12) {
+			return;
+		}
+		int textWidth = this.font.width(text);
+		float scale = textWidth > maxWidth && textWidth > 0 ? maxWidth / (float) textWidth : 1.0F;
+		g.pose().pushMatrix();
+		g.pose().translate(rightX - textWidth * scale, topY);
+		g.pose().scale(scale, scale);
+		g.text(this.font, text, 0, 0, color, shadow);
+		g.pose().popMatrix();
 	}
 }
