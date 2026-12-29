@@ -161,7 +161,7 @@ class RaccoonConfigTest {
 		config.minimumRarity = DropTier.CRAZY_RARE;
 		config.itemRarities = null; // legacy threshold re-derives the selection until it is set
 		assertFalse(config.accepts(drop(DropTier.RARE)));
-		assertFalse(config.accepts(drop(DropTier.LEGENDARY)));
+		assertFalse(config.accepts(drop(DropTier.VERY_RARE)));
 		assertTrue(config.accepts(drop(DropTier.CRAZY_RARE)));
 		assertTrue(config.accepts(drop(DropTier.INSANE)));
 		assertTrue(config.accepts(drop(DropTier.RNGESUS)));
@@ -180,10 +180,9 @@ class RaccoonConfigTest {
 		assertFalse(config.itemRarities().contains(DropTier.DYE));
 
 		config.itemRarities().remove(DropTier.RARE);
-		config.itemRarities().remove(DropTier.LEGENDARY);
+		config.itemRarities().remove(DropTier.VERY_RARE);
 		assertFalse(config.accepts(drop(DropTier.RARE)));
-		assertFalse(config.accepts(drop(DropTier.LEGENDARY)));
-		assertTrue(config.accepts(drop(DropTier.VERY_RARE)));
+		assertFalse(config.accepts(drop(DropTier.VERY_RARE)));
 		assertTrue(config.accepts(drop(DropTier.CRAZY_RARE)));
 		// Pets and dyes still play when their own toggle is on.
 		assertTrue(config.accepts(drop(DropTier.PET)));
@@ -193,6 +192,20 @@ class RaccoonConfigTest {
 		assertFalse(config.accepts(drop(DropTier.RNGESUS)));
 		assertTrue(config.accepts(drop(DropTier.PET)));
 		assertTrue(config.accepts(drop(DropTier.DYE)));
+	}
+
+	@Test
+	void oldLegendaryTierIsDroppedOnLoad(@TempDir Path dir) throws IOException {
+		Path file = dir.resolve("raccoonmod.json");
+		Files.writeString(file, "{\"minimumRarity\": \"LEGENDARY\", \"itemRarities\": [\"RARE\", \"VERY_RARE\", \"LEGENDARY\", \"CRAZY_RARE\"]}",
+				StandardCharsets.UTF_8);
+		RaccoonConfig config = RaccoonConfig.load(file);
+		assertFalse(config.itemRarities().contains(null), "unknown old tier must be removed");
+		assertEquals(3, config.itemRarities().size());
+		assertTrue(config.itemRarities().contains(DropTier.RARE));
+		assertTrue(config.itemRarities().contains(DropTier.VERY_RARE));
+		assertTrue(config.itemRarities().contains(DropTier.CRAZY_RARE));
+		assertFalse(config.itemRarities().contains(DropTier.INSANE));
 	}
 
 	@Test

@@ -43,8 +43,8 @@ expanded by clicking it, and clicking **Drop Animations** opens or closes its se
 `Esc` closes the whole screen.
 
 - **Animation** (`ON` / `OFF`): master switch for automatic detection.
-- **Minimum rarity**: cycles through `Rare`, `Pet`, `Very Rare`, `Legendary`, `Crazy Rare`, `Insane`,
-  `RNGesus`, `Dye`.
+- **Item rarities**: checklist of item tiers (`Rare`, `Very Rare`, `Crazy Rare`, `Insane`, `RNGesus`).
+  Pets and dyes have their own toggles below. (Hypixel has no `LEGENDARY DROP!` chat message.)
 - **Pets**, **Dyes**, **Crops**: enable / disable those message types.
 - **Value filter** (`ON` / `OFF`) and **Minimum value (coins)**: only drops worth strictly more than
   this amount trigger the animation; unknown prices are ignored while the filter is active.
@@ -66,7 +66,6 @@ Every change is written to `config/raccoonmod.json`.
 | `PET` | PET DROP! | green | 4.8 s | 1.15 |
 | `RARE` | RARE DROP! | orange | 4.6 s | 1.00 |
 | `VERY_RARE` | VERY RARE DROP! | blue | 5.0 s | 1.35 |
-| `LEGENDARY` | LEGENDARY DROP! | gold | 5.05 s | 1.45 |
 | `CRAZY_RARE` | CRAZY RARE DROP! | magenta | 5.2 s | 1.70 |
 | `INSANE` | INSANE DROP! | red | 5.6 s | 2.00 |
 | `RNGESUS` | PRAY TO RNGESUS DROP! | purple | 6.0 s | 2.30 |
@@ -76,8 +75,8 @@ The rarer the tier, the longer the animation lasts and the more sparkles, confet
 
 ## Detected chat formats
 
-- `RARE DROP! <item> (+X ✯ Magic Find)` and variants `PET DROP!`, `VERY RARE DROP!`, `LEGENDARY DROP!`,
-  `CRAZY RARE DROP!`, `INSANE DROP!`, `PRAY TO RNGESUS DROP!`.
+- `RARE DROP! <item> (+X ✯ Magic Find)` and variants `PET DROP!`, `VERY RARE DROP!`,
+  `CRAZY RARE DROP!`, `INSANE DROP!`, `PRAY TO RNGESUS DROP!` (Hypixel has no `LEGENDARY DROP!` message).
 - Slayer lines with (nested) parentheses, for example `RARE DROP! (Enchanted Book (Duplex I))`.
 - Multiple drops `(5x …)` or `5x …`: the displayed name becomes `5x …`.
 - Crop Fever: `… DROP! You dropped 12x Enchanted Pumpkin!` (`You …` lines outside Crop Fever are ignored).
@@ -172,7 +171,7 @@ Just like the icons, prices work offline and update themselves:
 {
   "enabled": true,
   "minimumRarity": "RARE",
-  "itemRarities": ["RARE", "VERY_RARE", "LEGENDARY", "CRAZY_RARE", "INSANE", "RNGESUS"],
+  "itemRarities": ["RARE", "VERY_RARE", "CRAZY_RARE", "INSANE", "RNGESUS"],
   "includePets": true,
   "includeDyes": true,
   "includeCrops": true,
@@ -183,7 +182,7 @@ Just like the icons, prices work offline and update themselves:
 ```
 
 - `enabled`: master switch (the **Test Animation** button still works when disabled).
-- `itemRarities`: item tiers that trigger the animation (`RARE`, `VERY_RARE`, `LEGENDARY`, `CRAZY_RARE`, `INSANE`, `RNGESUS`). Pets and dyes are not affected by this list.
+- `itemRarities`: item tiers that trigger the animation (`RARE`, `VERY_RARE`, `CRAZY_RARE`, `INSANE`, `RNGESUS`). Pets and dyes are not affected by this list. Old `LEGENDARY` entries are ignored and removed on load.
 - `minimumRarity`: legacy single-tier threshold, used only to fill `itemRarities` when an older config file has no `itemRarities`.
 - `includePets`, `includeDyes`, `includeCrops`: filters by message type.
 - `volume`: sound volume between `0.0` and `1.0`.

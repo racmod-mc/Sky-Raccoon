@@ -8,47 +8,66 @@ import java.util.Random;
  * from its own pool so a test never shows an off-tier item (for example Overflux Capacitor, a
  * Crazy Rare drop, under the RNGesus banner).
  *
+ * <p>Every item name must exist in the bundled official SkyBlock item snapshot
+ * ({@code skyblock_items.tsv.gz}) and its real drop message must match the pool tier.</p>
+ *
  * <p>Pure data (no Minecraft imports) so it can be unit tested.</p>
  */
 public final class TestDrops {
+	/** "RARE DROP!" (Occasional slayer/boss drops, including the Special Zealot's Summoning Eye). */
 	private static final List<String> RARE = List.of(
-			"Goblin Egg",
-			"Beheaded Horror",
+			"Foul Flesh",
+			"Toxic Arrow Poison",
+			"Revenant Viscera",
+			"Bundle of Magma Arrows",
+			"Golden Powder",
+			"Summoning Eye");
+
+	/** "VERY RARE DROP!" (Rare and Extraordinary slayer drops). */
+	private static final List<String> VERY_RARE = List.of(
 			"Undead Catalyst",
 			"Revenant Catalyst",
-			"Hunk of Ice",
-			"Foul Flesh",
-			"Chyme",
-			"Enchanted Book (Flash I)");
+			"Null Atom",
+			"Hazmat Enderman",
+			"Sinful Dice",
+			"Transmission Tuner");
 
-	private static final List<String> VERY_RARE = List.of(
-			"Scorched Power Crystal",
-			"Scythe Blade",
-			"Fly Swatter",
-			"Digested Mosquito",
-			"Red Claw Egg",
-			"Tarantula Talisman",
-			"Summoning Eye",
-			"Wisp's Ice-Flavored Water I Splash Potion");
-
-	private static final List<String> LEGENDARY = List.of(
-			"Warden Heart",
-			"Infernal Kuudra Core",
-			"Giant's Sword",
-			"Shadow Fury");
-
+	/** "CRAZY RARE DROP!" (Pray RNGesus slayer drops). */
 	private static final List<String> CRAZY_RARE = List.of(
 			"Overflux Capacitor",
-			"Enchanted Book (Duplex I)",
-			"Enderman Cortex Rewriter");
-
-	private static final List<String> INSANE = List.of(
 			"Judgement Core",
+			"Scythe Blade",
+			"Beheaded Horror",
+			"Tarantula Talisman",
+			"High Class Archfiend Dice",
+			"Pocket Espresso Machine",
+			"Digested Mosquito",
+			"Fly Swatter",
+			"Red Claw Egg");
+
+	/** "INSANE DROP!" (RNGesus Incarnate slayer drops). */
+	private static final List<String> INSANE = List.of(
+			"Warden Heart",
+			"Primordial Eye",
+			"End Stone Idol",
 			"Exceedingly Rare Ender Artifact Upgrade");
 
+	/** "PRAY TO RNGESUS DROP!" (Crop Fever Pray to RNGesus drops, the only real users of this prefix). */
 	private static final List<String> RNGESUS = List.of(
-			"Necron's Handle",
-			"Divan's Alloy");
+			"Enchanted Hay Bale",
+			"Enchanted Golden Carrot",
+			"Enchanted Baked Potato",
+			"Polished Pumpkin",
+			"Enchanted Sugar Cane",
+			"Enchanted Melon",
+			"Enchanted Cactus",
+			"Enchanted Cookie",
+			"Enchanted Brown Mushroom Block",
+			"Enchanted Red Mushroom Block",
+			"Mutant Nether Wart",
+			"Compacted Sunflower",
+			"Compacted Moonflower",
+			"Compacted Wild Rose");
 
 	private static final List<String> DYES = List.of(
 			"Carmine Dye",
@@ -112,16 +131,26 @@ public final class TestDrops {
 			String dye = dyeNames.get(rng.nextInt(dyeNames.size()));
 			return dye.endsWith(" Dye") ? dye : dye + " Dye";
 		}
-		List<String> pool = switch (tier) {
+		List<String> pool = itemPool(tier);
+		if (pool.isEmpty()) {
+			pool = RARE;
+		}
+		return pool.get(rng.nextInt(pool.size()));
+	}
+
+	/** The bundled item pool of a tier, empty for Pet and unknown tiers. Used by tests. */
+	static List<String> itemPool(DropTier tier) {
+		if (tier == null) {
+			return List.of();
+		}
+		return switch (tier) {
 			case RARE -> RARE;
 			case VERY_RARE -> VERY_RARE;
-			case LEGENDARY -> LEGENDARY;
 			case CRAZY_RARE -> CRAZY_RARE;
 			case INSANE -> INSANE;
 			case RNGESUS -> RNGESUS;
 			case DYE -> DYES;
-			default -> RARE;
+			default -> List.of();
 		};
-		return pool.get(rng.nextInt(pool.size()));
 	}
 }

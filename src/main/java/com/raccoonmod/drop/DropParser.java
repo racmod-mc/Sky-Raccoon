@@ -13,7 +13,7 @@ import java.util.regex.Pattern;
  * <p>Supported shapes (plain text after the colour codes are stripped):</p>
  * <ul>
  *   <li>{@code RARE DROP! Overflux Capacitor (+174 ✯ Magic Find)} (also VERY RARE / CRAZY RARE /
- *       PRAY TO RNGESUS / INSANE / LEGENDARY / PET)</li>
+ *       PRAY TO RNGESUS / INSANE / PET; Hypixel has no LEGENDARY DROP! message)</li>
  *   <li>Slayer style with the item in parentheses: {@code CRAZY RARE DROP! (Overflux Capacitor) (+353% ✯ Magic Find)},
  *       including nested parentheses such as {@code (Enchanted Book (Duplex I))} and stack counts
  *       {@code (5x Wisp's Ice-Flavored Water I Splash Potion)}</li>
@@ -32,7 +32,7 @@ public final class DropParser {
 
 	/** "RARE DROP! <rest>", "PRAY TO RNGESUS DROP! <rest>"... (the item is in <rest>). */
 	private static final Pattern DROP_LINE = Pattern.compile(
-			"^(PRAY TO RNGESUS|CRAZY RARE|VERY RARE|LEGENDARY|RARE|INSANE|PET) DROP!\\s*(.*)$");
+			"^(PRAY TO RNGESUS|CRAZY RARE|VERY RARE|RARE|INSANE|PET) DROP!\\s*(.*)$");
 
 	/** Overbloom: "RARE CROP! Wheat (+12.5 ☯ Overbloom)". */
 	private static final Pattern RARE_CROP_LINE = Pattern.compile("^RARE CROP!\\s*(.*)$");

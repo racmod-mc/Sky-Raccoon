@@ -17,9 +17,9 @@ class DropParserTest {
 
 	@Test
 	void slayerVeryRareWithNestedParenthesesAndPercentStat() {
-		DropEvent event = DropParser.parse("VERY RARE DROP! (Scorched Power Crystal) (+236% ✯ Magic Find)", STEVE);
+		DropEvent event = DropParser.parse("VERY RARE DROP! (Revenant Catalyst) (+236% ✯ Magic Find)", STEVE);
 		assertNotNull(event);
-		assertEquals("Scorched Power Crystal", event.itemName());
+		assertEquals("Revenant Catalyst", event.itemName());
 		assertEquals(DropTier.VERY_RARE, event.tier());
 		assertEquals(1, event.count());
 		assertEquals(DropEvent.Source.DROP, event.source());
@@ -27,20 +27,20 @@ class DropParserTest {
 
 	@Test
 	void slayerInsane() {
-		DropEvent event = DropParser.parse("INSANE DROP! (Judgement Core) (+145% ✯ Magic Find)", STEVE);
+		DropEvent event = DropParser.parse("INSANE DROP! (Warden Heart) (+145% ✯ Magic Find)", STEVE);
 		assertNotNull(event);
-		assertEquals("Judgement Core", event.itemName());
+		assertEquals("Warden Heart", event.itemName());
 		assertEquals(DropTier.INSANE, event.tier());
 	}
 
 	@Test
 	void slayerWithLeadingStackCount() {
-		DropEvent event = DropParser.parse("VERY RARE DROP! (5x Wisp's Ice-Flavored Water I Splash Potion) (+193% ✯ Magic Find)", STEVE);
+		DropEvent event = DropParser.parse("RARE DROP! (61x Twilight Arrow Poison) (+140% ✯ Magic Find)", STEVE);
 		assertNotNull(event);
-		assertEquals("Wisp's Ice-Flavored Water I Splash Potion", event.itemName());
-		assertEquals(5, event.count());
-		assertEquals("5x Wisp's Ice-Flavored Water I Splash Potion", event.displayName());
-		assertEquals(DropTier.VERY_RARE, event.tier());
+		assertEquals("Twilight Arrow Poison", event.itemName());
+		assertEquals(61, event.count());
+		assertEquals("61x Twilight Arrow Poison", event.displayName());
+		assertEquals(DropTier.RARE, event.tier());
 	}
 
 	@Test
@@ -53,9 +53,9 @@ class DropParserTest {
 
 	@Test
 	void standardLineWithoutOuterParentheses() {
-		DropEvent event = DropParser.parse("RARE DROP! Enchanted Book (Flash I) (+157 ✯ Magic Find)", STEVE);
+		DropEvent event = DropParser.parse("RARE DROP! Foul Flesh (+157 ✯ Magic Find)", STEVE);
 		assertNotNull(event);
-		assertEquals("Enchanted Book (Flash I)", event.itemName());
+		assertEquals("Foul Flesh", event.itemName());
 		assertEquals(DropTier.RARE, event.tier());
 		assertEquals(DropEvent.Source.DROP, event.source());
 	}
@@ -69,48 +69,45 @@ class DropParserTest {
 	}
 
 	@Test
-	void legendaryAndPetAndRngesus() {
-		DropEvent legendary = DropParser.parse("LEGENDARY DROP! Warden Heart (+200 ✯ Magic Find)", STEVE);
-		assertNotNull(legendary);
-		assertEquals(DropTier.LEGENDARY, legendary.tier());
-		assertEquals("Warden Heart", legendary.itemName());
-
+	void petAndRngesus() {
 		DropEvent pet = DropParser.parse("PET DROP! Golden Dragon Pet (+150 ✯ Magic Find)", STEVE);
 		assertNotNull(pet);
 		assertEquals(DropTier.PET, pet.tier());
 		assertEquals("Golden Dragon Pet", pet.itemName());
 
-		DropEvent rngesus = DropParser.parse("PRAY TO RNGESUS DROP! Necron's Handle (+180% ✯ Magic Find)", STEVE);
+		DropEvent rngesus = DropParser.parse("PRAY TO RNGESUS DROP! You dropped 12x Enchanted Hay Bale!", STEVE);
 		assertNotNull(rngesus);
 		assertEquals(DropTier.RNGESUS, rngesus.tier());
-		assertEquals("Necron's Handle", rngesus.itemName());
+		assertEquals("Enchanted Hay Bale", rngesus.itemName());
+		assertEquals(12, rngesus.count());
+		assertEquals(DropEvent.Source.CROP_FEVER, rngesus.source());
 	}
 
 	@Test
 	void percentSignIsOptional() {
-		DropEvent event = DropParser.parse("INSANE DROP! (Judgement Core) (+145 ✯ Magic Find)", STEVE);
+		DropEvent event = DropParser.parse("INSANE DROP! (Warden Heart) (+145 ✯ Magic Find)", STEVE);
 		assertNotNull(event);
-		assertEquals("Judgement Core", event.itemName());
+		assertEquals("Warden Heart", event.itemName());
 		assertEquals(DropTier.INSANE, event.tier());
 	}
 
 	@Test
 	void formattingCodesAreStripped() {
-		DropEvent event = DropParser.parse("§6§lRARE DROP! §r§bEnchanted Book (Flash I) §6(+157 ✯ Magic Find)", STEVE);
+		DropEvent event = DropParser.parse("§6§lRARE DROP! §r§bFoul Flesh §6(+157 ✯ Magic Find)", STEVE);
 		assertNotNull(event);
-		assertEquals("Enchanted Book (Flash I)", event.itemName());
+		assertEquals("Foul Flesh", event.itemName());
 		assertEquals(DropTier.RARE, event.tier());
 	}
 
 	@Test
 	void compactChatRepeatCountersAreIgnored() {
-		DropEvent numeric = DropParser.parse("RARE DROP! Overflux Capacitor (+157 ✯ Magic Find) (2)", STEVE);
+		DropEvent numeric = DropParser.parse("RARE DROP! Foul Flesh (+157 ✯ Magic Find) (2)", STEVE);
 		assertNotNull(numeric);
-		assertEquals("Overflux Capacitor", numeric.itemName());
+		assertEquals("Foul Flesh", numeric.itemName());
 
-		DropEvent withX = DropParser.parse("RARE DROP! Overflux Capacitor (+157 ✯ Magic Find) (x2)", STEVE);
+		DropEvent withX = DropParser.parse("RARE DROP! Foul Flesh (+157 ✯ Magic Find) (x2)", STEVE);
 		assertNotNull(withX);
-		assertEquals("Overflux Capacitor", withX.itemName());
+		assertEquals("Foul Flesh", withX.itemName());
 
 		DropEvent slayerRepeat = DropParser.parse("CRAZY RARE DROP! (Overflux Capacitor) (+353% ✯ Magic Find) (3)", STEVE);
 		assertNotNull(slayerRepeat);
@@ -120,24 +117,24 @@ class DropParserTest {
 
 	@Test
 	void severalStatSuffixesAreStripped() {
-		DropEvent event = DropParser.parse("RARE DROP! Warden Heart (+200 ✯ Magic Find) (+15 ✯ Pet Luck)", STEVE);
+		DropEvent event = DropParser.parse("INSANE DROP! Warden Heart (+200 ✯ Magic Find) (+15 ✯ Pet Luck)", STEVE);
 		assertNotNull(event);
 		assertEquals("Warden Heart", event.itemName());
-		assertEquals(DropTier.RARE, event.tier());
+		assertEquals(DropTier.INSANE, event.tier());
 	}
 
 	@Test
 	void leadingDecorationOnItemIsRemoved() {
-		DropEvent event = DropParser.parse("RARE DROP! ✯ Overflux Capacitor (+157 ✯ Magic Find)", STEVE);
+		DropEvent event = DropParser.parse("RARE DROP! ✯ Foul Flesh (+157 ✯ Magic Find)", STEVE);
 		assertNotNull(event);
-		assertEquals("Overflux Capacitor", event.itemName());
+		assertEquals("Foul Flesh", event.itemName());
 	}
 
 	@Test
 	void nonBreakingSpacesAreNormalised() {
-		DropEvent event = DropParser.parse("RARE DROP!\u00a0Enchanted Book (Flash I)\u00a0(+157 ✯ Magic Find)", STEVE);
+		DropEvent event = DropParser.parse("RARE DROP!\u00a0Foul Flesh\u00a0(+157 ✯ Magic Find)", STEVE);
 		assertNotNull(event);
-		assertEquals("Enchanted Book (Flash I)", event.itemName());
+		assertEquals("Foul Flesh", event.itemName());
 	}
 
 	// ---------------------------------------------------------------- Crop Fever
@@ -156,7 +153,7 @@ class DropParserTest {
 	@ParameterizedTest
 	@CsvSource({
 			"RARE DROP! You dropped 3x Enchanted Wheat!, RARE, 3, Enchanted Wheat",
-			"PRAY TO RNGESUS DROP! You dropped 110x Enchanted Melon!, RNGESUS, 110, Enchanted Melon",
+			"PRAY TO RNGESUS DROP! You dropped 12x Enchanted Melon!, RNGESUS, 12, Enchanted Melon",
 			"RARE DROP! You dropped 1x Enchanted Carrot, RARE, 1, Enchanted Carrot"
 	})
 	void cropFeverTiers(String line, DropTier tier, int count, String item) {
@@ -263,7 +260,8 @@ class DropParserTest {
 			"RARE DROP! (Unclosed (+157 ✯ Magic Find)",
 			"RARE DROP! (0x Something) (+157 ✯ Magic Find)",
 			"GOLD DROP! Something (+157 ✯ Magic Find)",
-			"rare drop! Enchanted Book (Flash I) (+157 ✯ Magic Find)",
+			"LEGENDARY DROP! Warden Heart (+200 ✯ Magic Find)",
+			"rare drop! Foul Flesh (+157 ✯ Magic Find)",
 			"You dropped 12x Enchanted Pumpkin!",
 			"WOW! That was close!",
 			"This is a normal chat message",

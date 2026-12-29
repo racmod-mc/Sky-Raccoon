@@ -72,11 +72,6 @@ public final class AnimationCues {
 					new Cue(0.00F, CueSound.LEVEL_UP, 1.20F, 0.90F),
 					new Cue(0.10F, CueSound.CHIME, 1.40F, 0.80F),
 					new Cue(0.20F, CueSound.GRAB, 1.10F, 0.90F));
-			case LEGENDARY -> List.of(
-					new Cue(0.00F, CueSound.LEVEL_UP, 1.10F, 1.00F),
-					new Cue(0.08F, CueSound.LAUNCH, 1.00F, 0.85F),
-					new Cue(0.18F, CueSound.CHIME, 1.60F, 0.75F),
-					new Cue(0.34F, CueSound.TWINKLE, 1.20F, 0.85F));
 			case CRAZY_RARE -> List.of(
 					new Cue(0.00F, CueSound.TOAST, 1.00F, 1.00F),
 					new Cue(0.08F, CueSound.LAUNCH, 1.05F, 0.90F),

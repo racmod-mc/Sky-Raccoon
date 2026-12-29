@@ -52,7 +52,7 @@ class DropTierTest {
 		assertEquals(DropTier.RARE, DropTier.fromPrefix("RARE CROP"));
 		assertEquals(DropTier.PET, DropTier.fromPrefix("PET"));
 		assertEquals(DropTier.VERY_RARE, DropTier.fromPrefix("VERY RARE"));
-		assertEquals(DropTier.LEGENDARY, DropTier.fromPrefix("LEGENDARY"));
+		assertNull(DropTier.fromPrefix("LEGENDARY"), "Hypixel has no LEGENDARY DROP! message");
 		assertEquals(DropTier.CRAZY_RARE, DropTier.fromPrefix("CRAZY RARE"));
 		assertEquals(DropTier.INSANE, DropTier.fromPrefix("INSANE"));
 		assertEquals(DropTier.RNGESUS, DropTier.fromPrefix("PRAY TO RNGESUS"));
@@ -74,6 +74,7 @@ class DropTierTest {
 		assertEquals(DropTier.VERY_RARE, DropTier.byId("veryrare"));
 		assertEquals(DropTier.CRAZY_RARE, DropTier.byId("CrazyRare"));
 		assertNull(DropTier.byId("mythic"));
+		assertNull(DropTier.byId("legendary"));
 		assertNull(DropTier.byId(null));
 	}
 }
