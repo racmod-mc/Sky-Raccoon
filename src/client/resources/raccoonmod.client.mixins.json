@@ -4,7 +4,11 @@
 	"compatibilityLevel": "JAVA_25",
 	"client": [
 		"DivanCoatingParticleMixin",
-		"ChatPrefixRenderMixin"
+		"ChatPrefixRenderMixin",
+		"EmojiChatMixin",
+		"EmojiChatScreenMixin",
+		"EmojiSuggestionsMixin",
+		"TranslatableContentsAccessor"
 	],
 	"injectors": {
 		"defaultRequire": 1

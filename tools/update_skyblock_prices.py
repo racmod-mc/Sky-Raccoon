@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the bundled Hypixel SkyBlock price snapshot used by RaccoonMod.
+"""Build the bundled Hypixel SkyBlock price snapshot used by Sky Raccoon.
 
 The mod embeds the resulting ``skyblock_prices.tsv.gz`` so it can value drops (and skip
 cheap ones) before its first online refresh. Prices come from the public Hypixel API:

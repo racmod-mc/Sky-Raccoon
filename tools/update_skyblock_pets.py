@@ -1,4 +1,4 @@
-"""Build the bundled Hypixel SkyBlock pet head texture table used by RaccoonMod.
+"""Build the bundled Hypixel SkyBlock pet head texture table used by Sky Raccoon.
 
 The Hypixel item list does not describe pets, so this script reads the public
 NotEnoughUpdates item repository and writes one line per pet:

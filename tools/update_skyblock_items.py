@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the bundled Hypixel SkyBlock item snapshot used by RaccoonMod.
+"""Build the bundled Hypixel SkyBlock item snapshot used by Sky Raccoon.
 
 The mod embeds the resulting ``skyblock_items.tsv.gz`` so it can show the real icon of
 every SkyBlock drop (custom player heads, resource-pack item models, vanilla materials)

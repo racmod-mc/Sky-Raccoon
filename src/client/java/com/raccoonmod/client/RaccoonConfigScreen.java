@@ -180,10 +180,10 @@ public final class RaccoonConfigScreen extends Screen {
 	/** Animated position (0 = off, 1 = on) of each toggle switch, keyed by option id. */
 	private final Map<String, SwitchAnim> switchAnimations = new HashMap<>();
 
-	private final String modTitle = "RaccoonMod";
+	private final String modTitle = "Sky Raccoon";
 
 	/** The right panel shows exactly one page, or the placeholder when none is selected. */
-	enum Page { ABOUT, NONE, MISC, DROP_ANIMATIONS, GEMSTONE_COMBO, MINING, CHAT_PREFIX, TEST }
+	enum Page { ABOUT, NONE, MISC, DROP_ANIMATIONS, GEMSTONE_COMBO, MINING, CHAT, CHAT_PREFIX, TEST }
 
 	private enum Focus { NONE, SEARCH, MIN_VALUE, SOUND_SEARCH, COLOR_HEX }
 
@@ -279,13 +279,13 @@ public final class RaccoonConfigScreen extends Screen {
 
 	/** Opens the screen directly on the given page and category state (used after a test animation). */
 	RaccoonConfigScreen(RaccoonModClient mod, Page initialPage, boolean miscExpanded) {
-		super(Component.literal("RaccoonMod"));
+		super(Component.literal("Sky Raccoon"));
 		this.mod = mod;
 		this.page = initialPage == null ? Page.ABOUT : initialPage;
 		this.miscExpanded = miscExpanded;
 		this.funExpanded = this.page == Page.GEMSTONE_COMBO;
 		this.chatExpanded = this.page == Page.CHAT_PREFIX;
-		String name = "RaccoonMod";
+		String name = "Sky Raccoon";
 		String version = "dev";
 		ModContainer container = FabricLoader.getInstance().getModContainer(RaccoonModClient.MOD_ID).orElse(null);
 		if (container != null) {
@@ -377,8 +377,6 @@ public final class RaccoonConfigScreen extends Screen {
 								"Show the Friends chat prefix as a badge.", CARD_HEIGHT, 1),
 						new Opt(OptKind.COLOR, "chatfriendcolor", "Color",
 								"Badge color for Friends chat.", COLOR_CARD_HEIGHT, 1),
-						new Opt(OptKind.COLOR, "chatfriendbordercolor", "Border Color",
-								"Badge border color for Friends chat.", COLOR_CARD_HEIGHT, 1),
 						new Opt(OptKind.COLOR, "chatfriendtextcolor", "Text Color",
 								"Badge text color for Friends chat.", COLOR_CARD_HEIGHT, 1))),
 				new ChatPrefixGroup("prefixguild", "Guild", "Guild chat prefix badge.", List.of(
@@ -386,8 +384,6 @@ public final class RaccoonConfigScreen extends Screen {
 								"Show the Guild chat prefix as a badge.", CARD_HEIGHT, 1),
 						new Opt(OptKind.COLOR, "chatguildcolor", "Color",
 								"Badge color for Guild chat.", COLOR_CARD_HEIGHT, 1),
-						new Opt(OptKind.COLOR, "chatguildbordercolor", "Border Color",
-								"Badge border color for Guild chat.", COLOR_CARD_HEIGHT, 1),
 						new Opt(OptKind.COLOR, "chatguildtextcolor", "Text Color",
 								"Badge text color for Guild chat.", COLOR_CARD_HEIGHT, 1))),
 				new ChatPrefixGroup("prefixparty", "Party", "Party chat prefix badge.", List.of(
@@ -395,8 +391,6 @@ public final class RaccoonConfigScreen extends Screen {
 								"Show the Party chat prefix as a badge.", CARD_HEIGHT, 1),
 						new Opt(OptKind.COLOR, "chatpartycolor", "Color",
 								"Badge color for Party chat.", COLOR_CARD_HEIGHT, 1),
-						new Opt(OptKind.COLOR, "chatpartybordercolor", "Border Color",
-								"Badge border color for Party chat.", COLOR_CARD_HEIGHT, 1),
 						new Opt(OptKind.COLOR, "chatpartytextcolor", "Text Color",
 								"Badge text color for Party chat.", COLOR_CARD_HEIGHT, 1))),
 				new ChatPrefixGroup("prefixofficer", "Officer", "Officer chat prefix badge.", List.of(
@@ -404,8 +398,6 @@ public final class RaccoonConfigScreen extends Screen {
 								"Show the Officer chat prefix as a badge.", CARD_HEIGHT, 1),
 						new Opt(OptKind.COLOR, "chatofficercolor", "Color",
 								"Badge color for Officer chat.", COLOR_CARD_HEIGHT, 1),
-						new Opt(OptKind.COLOR, "chatofficerbordercolor", "Border Color",
-								"Badge border color for Officer chat.", COLOR_CARD_HEIGHT, 1),
 						new Opt(OptKind.COLOR, "chatofficertextcolor", "Text Color",
 								"Badge text color for Officer chat.", COLOR_CARD_HEIGHT, 1))),
 				new ChatPrefixGroup("prefixprivate", "Private Message", "Private message To/From badge.", List.of(
@@ -413,8 +405,6 @@ public final class RaccoonConfigScreen extends Screen {
 								"Show the private message To/From prefix as a badge.", CARD_HEIGHT, 1),
 						new Opt(OptKind.COLOR, "chatprivatecolor", "Color",
 								"Badge color for private messages.", COLOR_CARD_HEIGHT, 1),
-						new Opt(OptKind.COLOR, "chatprivatebordercolor", "Border Color",
-								"Badge border color for private messages.", COLOR_CARD_HEIGHT, 1),
 						new Opt(OptKind.COLOR, "chatprivatetextcolor", "Text Color",
 								"Badge text color for private messages.", COLOR_CARD_HEIGHT, 1)))
 		);
@@ -430,6 +420,11 @@ public final class RaccoonConfigScreen extends Screen {
 			}
 		}
 		return all;
+	}
+
+	private Opt chatEmojiOption() {
+		return new Opt(OptKind.BOOL, "emojis", "Emojis",
+				"Show :emoji_name: as emojis in chat. Press Tab for suggestions.", CARD_HEIGHT, 0);
 	}
 
 	private List<Opt> valueFilterOptions() {
@@ -500,6 +495,7 @@ public final class RaccoonConfigScreen extends Screen {
 		all.addAll(testOptions());
 		all.addAll(levelUpOptions());
 		all.addAll(gemstoneComboOptions());
+		all.add(chatEmojiOption());
 		all.addAll(chatPrefixOptions());
 		all.add(divanParticlesOption());
 		all.add(new Opt(OptKind.ACCORDION, "levelUp", "Level Up",
@@ -533,6 +529,10 @@ public final class RaccoonConfigScreen extends Screen {
 		}
 		if (this.page == Page.MINING) {
 			defs.add(divanParticlesOption());
+			return defs;
+		}
+		if (this.page == Page.CHAT) {
+			defs.add(chatEmojiOption());
 			return defs;
 		}
 		if (this.page == Page.CHAT_PREFIX) {
@@ -643,6 +643,7 @@ public final class RaccoonConfigScreen extends Screen {
 			case "gemcombo" -> config.gemstoneCombo;
 			case "gemsplash" -> config.gemstoneSplash;
 			case "divanparticles" -> config.hideDivanCoatingParticles;
+			case "emojis" -> config.chatEmojis;
 			case "chatfriend" -> config.chatPrefixFriends;
 			case "chatguild" -> config.chatPrefixGuild;
 			case "chatparty" -> config.chatPrefixParty;
@@ -664,6 +665,7 @@ public final class RaccoonConfigScreen extends Screen {
 			case "gemcombo" -> config.gemstoneCombo = !config.gemstoneCombo;
 			case "gemsplash" -> config.gemstoneSplash = !config.gemstoneSplash;
 			case "divanparticles" -> config.hideDivanCoatingParticles = !config.hideDivanCoatingParticles;
+			case "emojis" -> config.chatEmojis = !config.chatEmojis;
 			case "chatfriend" -> config.chatPrefixFriends = !config.chatPrefixFriends;
 			case "chatguild" -> config.chatPrefixGuild = !config.chatPrefixGuild;
 			case "chatparty" -> config.chatPrefixParty = !config.chatPrefixParty;
@@ -681,7 +683,7 @@ public final class RaccoonConfigScreen extends Screen {
 		int y = this.windowY + 70;
 		rows.add(new CatRow(KIND_ABOUT, "About", 0, this.page == Page.ABOUT, false, false, y));
 		y += CATEGORY_ROW_HEIGHT;
-		rows.add(new CatRow(KIND_CHAT, "Chat", 1, false, true, this.chatExpanded, y));
+		rows.add(new CatRow(KIND_CHAT, "Chat", 1, this.page == Page.CHAT, true, this.chatExpanded, y));
 		y += CATEGORY_ROW_HEIGHT;
 		if (this.chatExpanded) {
 			rows.add(new CatRow(KIND_CHAT_PREFIX, "Prefix", 2, this.page == Page.CHAT_PREFIX,
@@ -713,9 +715,10 @@ public final class RaccoonConfigScreen extends Screen {
 			return "Search results across all settings.";
 		}
 		return switch (this.page) {
-			case ABOUT -> "Information about RaccoonMod.";
-			case MISC -> "Other RaccoonMod settings.";
+			case ABOUT -> "Information about Sky Raccoon.";
+			case MISC -> "Other Sky Raccoon settings.";
 			case MINING -> "Mining settings.";
+			case CHAT -> "Emojis in chat.";
 			case CHAT_PREFIX -> "Replace Hypixel chat prefixes with colored badges.";
 			case DROP_ANIMATIONS -> "Choose which drops trigger the animation.";
 			case GEMSTONE_COMBO -> {
@@ -744,14 +747,11 @@ public final class RaccoonConfigScreen extends Screen {
 		} else if (kind == KIND_CHAT) {
 			if (arrowClick) {
 				this.chatExpanded = !this.chatExpanded;
-				if (!this.chatExpanded && this.page == Page.CHAT_PREFIX) {
+				if (!this.chatExpanded && (this.page == Page.CHAT || this.page == Page.CHAT_PREFIX)) {
 					this.page = Page.NONE;
 				}
-			} else {
-				this.chatExpanded = true;
-				if (this.page != Page.CHAT_PREFIX) {
-					this.page = Page.CHAT_PREFIX;
-				}
+				} else {
+				this.page = Page.CHAT;
 			}
 			this.optionsScroll = 0;
 		} else if (kind == KIND_CHAT_PREFIX) {
@@ -1149,6 +1149,7 @@ public final class RaccoonConfigScreen extends Screen {
 		config.gemstoneCombo = on;
 		config.gemstoneSplash = on;
 		config.hideDivanCoatingParticles = on;
+		config.chatEmojis = on;
 		config.chatPrefixFriends = on;
 		config.chatPrefixGuild = on;
 		config.chatPrefixParty = on;
@@ -1652,7 +1653,8 @@ public final class RaccoonConfigScreen extends Screen {
 		} else if (this.page == Page.ABOUT) {
 			drawAboutPage(g, mouseX, mouseY);
 		} else if (this.page == Page.DROP_ANIMATIONS || this.page == Page.MISC || this.page == Page.GEMSTONE_COMBO
-				|| this.page == Page.MINING || this.page == Page.CHAT_PREFIX || this.page == Page.TEST) {
+				|| this.page == Page.MINING || this.page == Page.CHAT || this.page == Page.CHAT_PREFIX
+				|| this.page == Page.TEST) {
 			drawPlacedOptions(g, mouseX, mouseY);
 		} else {
 			drawPlaceholder(g, "Choose a subcategory", "Select a subcategory on the left to view its settings.");
@@ -1878,11 +1880,6 @@ public final class RaccoonConfigScreen extends Screen {
 			case "chatpartycolor" -> config.chatPrefixPartyColor;
 			case "chatofficercolor" -> config.chatPrefixOfficerColor;
 			case "chatprivatecolor" -> config.chatPrefixPrivateColor;
-			case "chatfriendbordercolor" -> config.chatPrefixFriendsBorderColor;
-			case "chatguildbordercolor" -> config.chatPrefixGuildBorderColor;
-			case "chatpartybordercolor" -> config.chatPrefixPartyBorderColor;
-			case "chatofficerbordercolor" -> config.chatPrefixOfficerBorderColor;
-			case "chatprivatebordercolor" -> config.chatPrefixPrivateBorderColor;
 			case "chatfriendtextcolor" -> config.chatPrefixFriendsTextColor;
 			case "chatguildtextcolor" -> config.chatPrefixGuildTextColor;
 			case "chatpartytextcolor" -> config.chatPrefixPartyTextColor;
@@ -1900,11 +1897,6 @@ public final class RaccoonConfigScreen extends Screen {
 			case "chatpartycolor" -> config.chatPrefixPartyColor = rgb;
 			case "chatofficercolor" -> config.chatPrefixOfficerColor = rgb;
 			case "chatprivatecolor" -> config.chatPrefixPrivateColor = rgb;
-			case "chatfriendbordercolor" -> config.chatPrefixFriendsBorderColor = rgb;
-			case "chatguildbordercolor" -> config.chatPrefixGuildBorderColor = rgb;
-			case "chatpartybordercolor" -> config.chatPrefixPartyBorderColor = rgb;
-			case "chatofficerbordercolor" -> config.chatPrefixOfficerBorderColor = rgb;
-			case "chatprivatebordercolor" -> config.chatPrefixPrivateBorderColor = rgb;
 			case "chatfriendtextcolor" -> config.chatPrefixFriendsTextColor = rgb;
 			case "chatguildtextcolor" -> config.chatPrefixGuildTextColor = rgb;
 			case "chatpartytextcolor" -> config.chatPrefixPartyTextColor = rgb;

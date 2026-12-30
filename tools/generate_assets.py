@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Génère les textures pixel-art du mod RaccoonMod.
+"""Génère les textures pixel-art du mod Sky Raccoon.
 
 Aucune dépendance externe : les PNG sont encodés à la main avec zlib.
 Lancer depuis la racine du projet :  python tools/generate_assets.py

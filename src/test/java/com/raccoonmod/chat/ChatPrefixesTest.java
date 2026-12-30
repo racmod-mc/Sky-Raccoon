@@ -49,9 +49,11 @@ class ChatPrefixesTest {
 		assertFalse(ChatPrefixes.isEnabled(config, ChatPrefixes.Kind.PRIVATE_MESSAGE));
 		config.chatPrefixPrivateColor = 0xABCDEF;
 		assertEquals(0xABCDEF, ChatPrefixes.color(config, ChatPrefixes.Kind.PRIVATE_MESSAGE));
-		assertEquals(0xFFFFFF, ChatPrefixes.borderColor(config, ChatPrefixes.Kind.PRIVATE_MESSAGE));
-		config.chatPrefixPrivateBorderColor = 0xFF123456;
-		assertEquals(0x123456, ChatPrefixes.borderColor(config, ChatPrefixes.Kind.PRIVATE_MESSAGE));
+		config.chatPrefixPrivateColor = 0x0080FF;
+		assertEquals(0x00468C, ChatPrefixes.shadowColor(config, ChatPrefixes.Kind.PRIVATE_MESSAGE));
+		assertEquals(0x8C2F8C, ChatPrefixes.shadowColor(config, ChatPrefixes.Kind.FRIENDS));
+		config.chatPrefixGuildColor = 0x000000;
+		assertEquals(0x000000, ChatPrefixes.shadowColor(config, ChatPrefixes.Kind.GUILD));
 	}
 
 	@Test

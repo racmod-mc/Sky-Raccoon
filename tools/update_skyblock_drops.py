@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Build the bundled NotEnoughUpdates (NEU) drop item table used by RaccoonMod.
+"""Build the bundled NotEnoughUpdates (NEU) drop item table used by Sky Raccoon.
 
 Skyblocker resolves rare drop names to NEU item ids and loads the matching item
-from the NEU repository. RaccoonMod embeds the same kind of data so drops that
+from the NEU repository. Sky Raccoon embeds the same kind of data so drops that
 are missing from the official Hypixel items API (enchanted books, runes, Wisp's
 Ice-Flavored Water potion, Ray of Helios, ...) still get their real name, icon
 and texture.

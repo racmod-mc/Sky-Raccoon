@@ -85,18 +85,17 @@ public final class ChatPrefixes {
 		};
 	}
 
-	/** RGB border color (no alpha) of this prefix badge. */
-	public static int borderColor(RaccoonConfig config, Kind kind) {
-		if (config == null || kind == null) {
-			return 0xFFFFFF;
-		}
-		return switch (kind) {
-			case FRIENDS -> config.chatPrefixFriendsBorderColor & 0xFFFFFF;
-			case GUILD -> config.chatPrefixGuildBorderColor & 0xFFFFFF;
-			case PARTY -> config.chatPrefixPartyBorderColor & 0xFFFFFF;
-			case OFFICER -> config.chatPrefixOfficerBorderColor & 0xFFFFFF;
-			case PRIVATE_MESSAGE -> config.chatPrefixPrivateBorderColor & 0xFFFFFF;
-		};
+	/** RGB color (no alpha) of the badge side shadow: a darker shade of the badge color. */
+	public static int shadowColor(RaccoonConfig config, Kind kind) {
+		return shade(color(config, kind), 0.55F);
+	}
+
+	/** Multiplies each RGB channel of {@code rgb} by {@code factor} (0.0 to 1.0). */
+	static int shade(int rgb, float factor) {
+		int red = Math.round(((rgb >> 16) & 0xFF) * factor);
+		int green = Math.round(((rgb >> 8) & 0xFF) * factor);
+		int blue = Math.round((rgb & 0xFF) * factor);
+		return (Math.min(255, red) << 16) | (Math.min(255, green) << 8) | Math.min(255, blue);
 	}
 
 	/** RGB text color (no alpha) of this prefix badge. */

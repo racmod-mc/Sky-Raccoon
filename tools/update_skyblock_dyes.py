@@ -1,4 +1,4 @@
-"""Build the bundled Hypixel SkyBlock dye head texture table used by RaccoonMod.
+"""Build the bundled Hypixel SkyBlock dye head texture table used by Sky Raccoon.
 
 SkyBlock dyes are custom player heads (not vanilla dye items), so this script
 reads the public NotEnoughUpdates item repository and writes one line per dye:

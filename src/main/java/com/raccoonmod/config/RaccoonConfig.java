@@ -16,7 +16,7 @@ import java.util.LinkedHashSet;
 import java.util.Set;
 
 /**
- * The JSON configuration of RaccoonMod ({@code config/raccoonmod.json}).
+ * The JSON configuration of Sky Raccoon ({@code config/raccoonmod.json}).
  *
  * <p>Pure data + Gson, no Minecraft classes, so loading, saving and filtering can be unit tested.</p>
  */
@@ -108,14 +108,14 @@ public final class RaccoonConfig {
 	/** Hide the white, yellow and orange dust around a full Armor of Divan with Divan's Powder Coating. */
 	public boolean hideDivanCoatingParticles = false;
 
+	/** Replace :emoji_name: with emojis in chat and suggest emoji names with Tab. */
+	public boolean chatEmojis = true;
+
 	/** Show the Friends chat prefix as a badge. */
 	public boolean chatPrefixFriends = true;
 
 	/** RGB colour (no alpha) of the Friends chat prefix badge. */
 	public int chatPrefixFriendsColor = 0xFF55FF;
-
-	/** RGB colour (no alpha) of the Friends chat prefix badge border. */
-	public int chatPrefixFriendsBorderColor = 0xFFFFFF;
 
 	/** RGB colour (no alpha) of the Friends chat prefix badge text. */
 	public int chatPrefixFriendsTextColor = 0xFFFFFF;
@@ -126,9 +126,6 @@ public final class RaccoonConfig {
 	/** RGB colour (no alpha) of the Guild chat prefix badge. */
 	public int chatPrefixGuildColor = 0x55FF55;
 
-	/** RGB colour (no alpha) of the Guild chat prefix badge border. */
-	public int chatPrefixGuildBorderColor = 0xFFFFFF;
-
 	/** RGB colour (no alpha) of the Guild chat prefix badge text. */
 	public int chatPrefixGuildTextColor = 0xFFFFFF;
 
@@ -137,9 +134,6 @@ public final class RaccoonConfig {
 
 	/** RGB colour (no alpha) of the Party chat prefix badge. */
 	public int chatPrefixPartyColor = 0x5555FF;
-
-	/** RGB colour (no alpha) of the Party chat prefix badge border. */
-	public int chatPrefixPartyBorderColor = 0xFFFFFF;
 
 	/** RGB colour (no alpha) of the Party chat prefix badge text. */
 	public int chatPrefixPartyTextColor = 0xFFFFFF;
@@ -150,9 +144,6 @@ public final class RaccoonConfig {
 	/** RGB colour (no alpha) of the Officer chat prefix badge. */
 	public int chatPrefixOfficerColor = 0x55FFFF;
 
-	/** RGB colour (no alpha) of the Officer chat prefix badge border. */
-	public int chatPrefixOfficerBorderColor = 0xFFFFFF;
-
 	/** RGB colour (no alpha) of the Officer chat prefix badge text. */
 	public int chatPrefixOfficerTextColor = 0xFFFFFF;
 
@@ -161,9 +152,6 @@ public final class RaccoonConfig {
 
 	/** RGB colour (no alpha) of the private message badge. */
 	public int chatPrefixPrivateColor = 0xFFAA00;
-
-	/** RGB colour (no alpha) of the private message badge border. */
-	public int chatPrefixPrivateBorderColor = 0xFFFFFF;
 
 	/** RGB colour (no alpha) of the private message badge text. */
 	public int chatPrefixPrivateTextColor = 0xFFFFFF;
@@ -271,11 +259,6 @@ public final class RaccoonConfig {
 		chatPrefixPartyColor &= 0xFFFFFF;
 		chatPrefixOfficerColor &= 0xFFFFFF;
 		chatPrefixPrivateColor &= 0xFFFFFF;
-		chatPrefixFriendsBorderColor &= 0xFFFFFF;
-		chatPrefixGuildBorderColor &= 0xFFFFFF;
-		chatPrefixPartyBorderColor &= 0xFFFFFF;
-		chatPrefixOfficerBorderColor &= 0xFFFFFF;
-		chatPrefixPrivateBorderColor &= 0xFFFFFF;
 		chatPrefixFriendsTextColor &= 0xFFFFFF;
 		chatPrefixGuildTextColor &= 0xFFFFFF;
 		chatPrefixPartyTextColor &= 0xFFFFFF;

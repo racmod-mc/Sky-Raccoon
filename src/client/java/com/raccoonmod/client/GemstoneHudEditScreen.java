@@ -73,7 +73,7 @@ final class GemstoneHudEditScreen extends Screen {
 	}
 
 	GemstoneHudEditScreen(RaccoonModClient mod) {
-		super(Component.literal("RaccoonMod HUD Editor"));
+		super(Component.literal("Sky Raccoon HUD Editor"));
 		this.mod = mod;
 	}
 
@@ -194,7 +194,7 @@ final class GemstoneHudEditScreen extends Screen {
 
 		// 3 header lines (title, subject, position) + the shortcut lines.
 		int lineCount = 3 + tips.size();
-		int maxWidth = Math.max(this.font.width("RaccoonMod HUD Editor"),
+		int maxWidth = Math.max(this.font.width("Sky Raccoon HUD Editor"),
 				Math.max(this.font.width("Gemstone Combo"), this.font.width(position)));
 		for (Tip tip : tips) {
 			int width = this.font.width(tip.key()) + this.font.width(tip.text());
@@ -210,7 +210,7 @@ final class GemstoneHudEditScreen extends Screen {
 		drawOutline(g, boxX, boxY, boxW, boxH, 1, FAINT_OUTLINE);
 		int textX = boxX + HELP_PADDING;
 		int textY = boxY + HELP_PADDING;
-		g.text(this.font, "RaccoonMod HUD Editor", textX, textY, COLOR_TITLE, false);
+		g.text(this.font, "Sky Raccoon HUD Editor", textX, textY, COLOR_TITLE, false);
 		textY += HELP_LINE_HEIGHT;
 		g.text(this.font, "Gemstone Combo", textX, textY, COLOR_SUBJECT, false);
 		textY += HELP_LINE_HEIGHT;

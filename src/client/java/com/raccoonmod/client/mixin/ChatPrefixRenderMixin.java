@@ -21,8 +21,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
  * Draws a colored badge instead of the Hypixel chat prefix ("Guild > ", "Party > ", "Officer > ",
- * "Friends > ") on the first line of a chat message. The original prefix keeps its width in the
- * wrapped line, so the remaining text is redrawn at the same position after the badge.
+ * "Friends > ") on the first line of a chat message. Like the Hypixel badge, it is a rounded pill
+ * of the badge color with a darker shadow on the right and bottom, and bold label text with no
+ * shadow. The original prefix keeps its width in the wrapped line, so the remaining text is
+ * redrawn at the same position after the badge.
  */
 @Mixin(targets = "net.minecraft.client.gui.components.ChatComponent$1")
 public abstract class ChatPrefixRenderMixin {
@@ -71,17 +73,17 @@ public abstract class ChatPrefixRenderMixin {
 		int alphaByte = Math.round(Math.max(0.0F, Math.min(1.0F, opacity)) * 255.0F);
 		String label = match.label().toUpperCase(Locale.ROOT);
 		FormattedCharSequence labelSequence = FormattedCharSequence.forward(label,
-				Style.EMPTY.withColor(ChatPrefixes.textColor(config, match.kind())));
+				Style.EMPTY.withColor(ChatPrefixes.textColor(config, match.kind())).withBold(true).withoutShadow());
 		float labelScale = 0.8F;
 		int labelWidth = font.width(labelSequence);
 		int scaledWidth = Math.round(labelWidth * labelScale);
 		int badgeWidth = scaledWidth + 4;
 		int badgeTop = textTop;
 		int badgeHeight = 8;
-		int borderColor = (alphaByte << 24) | ChatPrefixes.borderColor(config, match.kind());
+		int shadowColor = (alphaByte << 24) | ChatPrefixes.shadowColor(config, match.kind());
 		int fillColor = (alphaByte << 24) | rgb;
-		fillRounded(graphics, 0, badgeTop, badgeWidth, badgeHeight, 1, borderColor);
-		fillRounded(graphics, 1, badgeTop + 1, badgeWidth - 2, badgeHeight - 2, 0, fillColor);
+		fillRounded(graphics, 1, badgeTop + 1, badgeWidth, badgeHeight, 1, shadowColor);
+		fillRounded(graphics, 0, badgeTop, badgeWidth, badgeHeight, 1, fillColor);
 
 		float labelY = textTop + (badgeHeight - 8.0F * labelScale) / 2.0F;
 		graphics.updatePose(pose -> {

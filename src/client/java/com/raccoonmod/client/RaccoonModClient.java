@@ -43,7 +43,7 @@ import java.util.OptionalInt;
 import java.util.Random;
 
 /**
- * Client entrypoint of RaccoonMod: loads the config, watches the chat for Hypixel SkyBlock
+ * Client entrypoint of Sky Raccoon: loads the config, watches the chat for Hypixel SkyBlock
  * rare drop messages, drives the animation manager and hooks the HUD renderer.
  */
 public final class RaccoonModClient implements ClientModInitializer {

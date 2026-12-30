@@ -32,6 +32,7 @@ class RaccoonConfigTest {
 		assertTrue(config.volume > 0.0F && config.volume <= 1.0F);
 		assertTrue(config.filterByValue);
 		assertEquals(5_000_000L, config.minimumValue);
+		assertTrue(config.chatEmojis);
 	}
 
 	@Test
@@ -59,6 +60,7 @@ class RaccoonConfigTest {
 		config.includeDyes = false;
 		config.includeCrops = false;
 		config.volume = 0.35F;
+		config.chatEmojis = false;
 		config.save(file);
 
 		RaccoonConfig loaded = RaccoonConfig.load(file);
@@ -67,6 +69,7 @@ class RaccoonConfigTest {
 		assertFalse(loaded.includePets);
 		assertFalse(loaded.includeDyes);
 		assertFalse(loaded.includeCrops);
+		assertFalse(loaded.chatEmojis);
 		assertEquals(0.35F, loaded.volume, 1.0E-4F);
 	}
 
@@ -82,6 +85,7 @@ class RaccoonConfigTest {
 		assertTrue(config.includePets);
 		assertTrue(config.filterByValue, "older config files without the value filter keep the 5M default");
 		assertEquals(5_000_000L, config.minimumValue);
+		assertTrue(config.chatEmojis, "older config files without the emoji toggle keep emojis enabled");
 	}
 
 	@Test
