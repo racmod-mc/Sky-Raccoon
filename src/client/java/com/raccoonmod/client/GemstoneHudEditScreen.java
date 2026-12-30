@@ -256,7 +256,7 @@ final class GemstoneHudEditScreen extends Screen {
 		flushScrollHistory();
 		int mx = (int) event.x();
 		int my = (int) event.y();
-		if (event.button() == 0) {
+		if (event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
 			if (isOverHud(mx, my)) {
 				RaccoonConfig config = this.mod.config();
 				this.dragging = true;
@@ -272,7 +272,7 @@ final class GemstoneHudEditScreen extends Screen {
 			this.selected = false;
 			return super.mouseClicked(event, doubleClick);
 		}
-		if (event.button() == 1 && isOverHud(mx, my)) {
+		if (event.button() == InputConstants.MOUSE_BUTTON_RIGHT && isOverHud(mx, my)) {
 			// Right-click opens the Gemstone Combo settings page.
 			this.dragging = false;
 			if (this.minecraft != null) {
@@ -286,7 +286,7 @@ final class GemstoneHudEditScreen extends Screen {
 
 	@Override
 	public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
-		if (event.button() != 0 || !this.dragging) {
+		if (event.button() != InputConstants.MOUSE_BUTTON_LEFT || !this.dragging) {
 			return super.mouseDragged(event, dragX, dragY);
 		}
 		RaccoonConfig config = this.mod.config();
@@ -315,7 +315,7 @@ final class GemstoneHudEditScreen extends Screen {
 
 	@Override
 	public boolean mouseReleased(MouseButtonEvent event) {
-		if (event.button() == 0 && this.dragging) {
+		if (event.button() == InputConstants.MOUSE_BUTTON_LEFT && this.dragging) {
 			this.dragging = false;
 			this.guideX = false;
 			this.guideY = false;

@@ -28,7 +28,7 @@ striped tail) rendered as 2x sprites with smoothing (`blur`), then animated in t
 ## Installation
 
 1. Build the mod: `.\gradlew.bat build` (with a JDK 25 in `JAVA_HOME`).
-2. Copy `build/libs/sky-raccoon-0.0.2.jar` into the `mods` folder of your Fabric 26.3 instance with
+2. Copy `build/libs/sky-raccoon-0.0.3.jar` into the `mods` folder of your Fabric 26.3 instance with
    **Fabric API** installed.
 3. Launch the game: the config is created on first launch in `config/raccoonmod.json`.
 
@@ -37,11 +37,14 @@ striped tail) rendered as 2x sprites with smoothing (`blur`), then animated in t
 The only command is the client-side `/raccoonsmod` (also accepted as `/raccoonmod` and the short alias
 `/rm`). It opens a classic Skyblocker / MoulConfig style configuration screen: a solid dark background,
 a **Categories** list on the left with an expand arrow, and a bordered settings panel on the right that
-starts with a *Choose a subcategory* placeholder until a submenu is opened. All drop animation settings
-live inside **Miscellaneous > Drop Animations**. The **Miscellaneous** category can be collapsed and
-expanded by clicking it, and clicking **Drop Animations** opens or closes its settings page. The
+starts with a *Choose a subcategory* placeholder until a submenu is opened. Only one main category
+stays open at a time: opening a category (**About**, **Chat**, **Fun**, **Mining**,
+**Miscellaneous**, **Test**) closes the other ones. Clicking **Chat**, **Fun** or **Miscellaneous**
+opens its page and also unfolds its subcategories (**Prefix**, **Gemstone Combo**, **Drop
+Animations**). An **Edit GUI** entry under **About** opens the HUD position editor (same as
+`/rm edit`). All drop animation settings live inside **Miscellaneous > Drop Animations**. The
 **Chat** category opens directly on its **Emojis** switch (`ON` / `OFF`); the **Prefix** subcategory
-holds the chat badge settings. `Done` or `Esc` closes the whole screen.
+holds the chat badge settings. The `X` button in the title bar or `Esc` closes the whole screen.
 
 - **Animation** (`ON` / `OFF`): master switch for automatic detection.
 - **Item rarities**: checklist of item tiers (`Rare`, `Very Rare`, `Crazy Rare`, `Insane`, `RNGesus`).
@@ -76,27 +79,54 @@ subcategory keeps the chat badge settings. With emojis enabled:
   suggestions. Keep typing to filter (`:sm`), use Up/Down or the mouse to choose, and press Tab to
   complete the current suggestion; Tab again cycles through the matching names. Pressing Tab in the
   chat bar also lists the emoji names, like vanilla player-name completion.
+- Hover a chat badge (Prefix settings) or an emoji in the open chat screen: a small tooltip with the
+  raccoon emoji and **Sky Raccoon** appears, so players see where the feature comes from.
+- Click the smile emoji button on either side of the chat bar to
+  open the emoji picker above the chat bar: the left button opens it on the left, the right button
+  opens it aligned on the right. The icons below the search field are category tabs, like
+  on a phone or Discord. The first tab, **Frequently Used** (star icon), shows the emojis sent most
+  often in chat, sorted by use count; the other tabs are **Smileys & Emotion**, **People & Body**,
+  **Animals & Nature**, **Food & Drink**, **Travel & Places**, **Activities**, **Objects**,
+  **Symbols** and **Flags**. The picker opens on Frequently Used when it has emojis, otherwise on
+  Smileys & Emotion. Click a tab to show only that tab (hover it to see its name). Type in the search
+  field to filter the whole catalog by name, scroll with the mouse wheel (Shift for a full page),
+  and click an emoji to insert its `:name:` token at the cursor of your message. `Enter` inserts the
+  first match; `Esc`, the button or a click outside closes the picker.
+- Every known `:name:` token of a chat message you send (picked from the picker or typed) counts as
+  one use of that emoji. The counts are saved in `config/raccoonmod_emoji_usage.json`, so Frequently
+  Used keeps its emojis between game sessions. The tab shows **No emojis used yet** until you send
+  an emoji.
 
-Available names: `smile`, `grin`, `joy`, `wink`, `love`, `cool`, `think`, `sad`, `cry`, `angry`,
-`shock`, `dead`, `heart`, `broken_heart`, `fire`, `star`, `check`, `cross`, `warning`, `skull`,
-`coin`, `gem`, `sword`, `pickaxe`, `crown`, `trash`, `raccoon`, `eyes`, `thumbsup`, `thumbsdown`,
-`wave`, `gift`, `rose`, `wilted_rose`, `sunflower`, `clover`, `potion`, `book`, `apple`, `package`,
-`key`, `shield`, `ghost`, `sparkles`, `bell`, `moon`, `sun`, `trophy`.
+The catalog holds the complete 3D set of [Microsoft Fluent Emoji](https://github.com/microsoft/fluentui-emoji)
+(MIT license, see `THIRD_PARTY_NOTICES.md`): **1,595 emojis**. Each emoji uses its Fluent Emoji
+English name in `snake_case`, for example `:zany_face:`, `:rocket:`, `:1st_place_medal:` or
+`:a_button_blood_type:`. The 48 original short names (`:smile:`, `:heart:`, `:raccoon:`,
+`:thumbsup:`, `:thumbsdown:`, `:wilted_rose:`…) still work: they are kept first in the list. Each
+emoji appears once: when Fluent Emoji has color or skin-tone variants (hands, people…), the
+`Default` one is used. The full list of names is in `assets/raccoonmod/emojis.txt`. Each emoji belongs
+to one of the nine categories of the Unicode emoji keyboard; the category of every emoji is in
+`assets/raccoonmod/emojis_categories.txt`, generated from Unicode's `emoji-test.txt`.
 
-The emoji images are downscaled copies of the 3D style assets of
-[Microsoft Fluent Emoji](https://github.com/microsoft/fluentui-emoji) (MIT license, see
-`THIRD_PARTY_NOTICES.md`). They are packed into a bitmap font bundled in the mod
-(`assets/raccoonmod/font/emoji.json`, texture `assets/raccoonmod/textures/font/emoji.png`),
-generated by `tools/generate_emojis.py`. No resource pack is needed.
+The emoji images are downscaled copies of the 3D style assets of Microsoft Fluent Emoji. They are
+packed into a bitmap font bundled in the mod (`assets/raccoonmod/font/emoji.json`, texture
+`assets/raccoonmod/textures/font/emoji.png`, 32 x 32 pixels per emoji), generated by
+`tools/generate_emojis.py`. No resource pack is needed.
 
 ### Adding more emojis
 
-1. Open `tools/generate_emojis.py` and add an entry `("my_emoji", "Folder/3D/file_3d.png")` to the
-`EMOJIS` list (the path of the image inside the `assets` folder of the Fluent Emoji repository).
-2. Run `python tools\generate_emojis.py`. It downloads the image into `build/tmp/emoji_sources`
-(needs internet for new images), then rewrites the sprite sheet, the bitmap font and
-`assets/raccoonmod/emojis.txt` (the name list read by `Emojis.java`).
-3. Rebuild the mod (`.\gradlew.bat build`). `:my_emoji:` is now suggested with Tab and rendered in chat.
+`tools/generate_emojis.py` reads the file list of the Fluent Emoji repository and includes every
+emoji that has a 3D image. To change a short name or force one first, add an entry
+`("my_emoji", "Folder/3D/file_3d.png")` to the `EMOJIS` list at the top of the script (the path of
+the image inside the `assets` folder of the Fluent Emoji repository):
+
+1. Run `python tools\generate_emojis.py`. It downloads the images into `build/tmp/emoji_sources`
+   (needs internet; set `RACCOON_REFRESH_LIST=1` to fetch the repository file list and the Unicode
+   `emoji-test.txt` again and pick up new emojis), then rewrites the sprite sheet, the bitmap font,
+   `assets/raccoonmod/emojis.txt` (the name list read by `Emojis.java`) and
+   `assets/raccoonmod/emojis_categories.txt` (the category of each emoji, from the Unicode groups;
+   a folder with a different name is listed in `CATEGORY_OVERRIDES`).
+2. Rebuild the mod (`.\gradlew.bat build`). The new tokens are now suggested with Tab and rendered in
+   chat.
 
 No Java file needs to be edited: the codepoint of each emoji is `U+E000 + its position` in the list.
 
@@ -252,9 +282,10 @@ A missing or unreadable file is replaced with a valid default configuration.
   a `.png.mcmeta` with `"blur": true` for clean bilinear sampling in the HUD.
 - `tools/update_skyblock_items.py`: regenerates the bundled SkyBlock item list snapshot from the
   Hypixel API (`--input file.json` to start from a local dump).
-- `tools/generate_emojis.py`: downloads the Microsoft Fluent Emoji 3D images (MIT), builds the chat
-  emoji sprite sheet (32x32 cells), the `raccoonmod:emoji` bitmap font and the bundled emoji name list
-  (`assets/raccoonmod/emojis.txt`).
+- `tools/generate_emojis.py`: downloads the complete Microsoft Fluent Emoji 3D set (MIT), builds the
+  chat emoji sprite sheet (32x32 cells, 32 columns), the `raccoonmod:emoji` bitmap font, the bundled
+  emoji name list (`assets/raccoonmod/emojis.txt`, 1,595 emojis) and the bundled emoji category list
+  (`assets/raccoonmod/emojis_categories.txt`, from the Unicode emoji groups).
 - `tools/update_skyblock_prices.py`: regenerates the bundled price snapshot (Bazaar `sell_summary` +
   lowest BIN from every auction page; `--bazaar file.json --auctions-dir folder/` to start from local
   dumps `page-N.json`).

@@ -34,8 +34,9 @@ import java.util.Set;
  * <p>Each option is a dark bordered card with its name in the left third, a grey description in
  * the right two thirds and its control below the name: a green/red toggle switch, a dropdown, a
  * text field, a slider, or a button row. Single and double quotes in descriptions are kept short.
- * The categories are About and Miscellaneous (collapsed at first) with the Drop Animations
- * subcategory. Every change is saved immediately to {@code config/raccoonmod.json}.</p>
+ * The left tree holds About, Edit GUI, Chat (Prefix), Fun (Gemstone Combo), Mining,
+ * Miscellaneous (Drop Animations) and Test; only one main category is open at a time. Every change
+ * is saved immediately to {@code config/raccoonmod.json}.</p>
  *
  * <p>The Test Animation button opens a colored rarity picker; clicking a rarity saves, closes the
  * screen, plays the test drop and asks the client to reopen this screen on the same page once the
@@ -198,6 +199,7 @@ public final class RaccoonConfigScreen extends Screen {
 	private static final int KIND_MINING = 6;
 	private static final int KIND_CHAT = 7;
 	private static final int KIND_CHAT_PREFIX = 8;
+	private static final int KIND_EDIT_GUI = 9;
 	private static final int TEST_BUTTON_WIDTH = 100;
 	private static final int ABOUT_BUTTON_WIDTH = 130;
 	private static final int ABOUT_BUTTON_HEIGHT = 18;
@@ -282,9 +284,9 @@ public final class RaccoonConfigScreen extends Screen {
 		super(Component.literal("Sky Raccoon"));
 		this.mod = mod;
 		this.page = initialPage == null ? Page.ABOUT : initialPage;
-		this.miscExpanded = miscExpanded;
+		this.miscExpanded = miscExpanded || this.page == Page.MISC || this.page == Page.DROP_ANIMATIONS;
 		this.funExpanded = this.page == Page.GEMSTONE_COMBO;
-		this.chatExpanded = this.page == Page.CHAT_PREFIX;
+		this.chatExpanded = this.page == Page.CHAT || this.page == Page.CHAT_PREFIX;
 		String name = "Sky Raccoon";
 		String version = "dev";
 		ModContainer container = FabricLoader.getInstance().getModContainer(RaccoonModClient.MOD_ID).orElse(null);
@@ -683,6 +685,8 @@ public final class RaccoonConfigScreen extends Screen {
 		int y = this.windowY + 70;
 		rows.add(new CatRow(KIND_ABOUT, "About", 0, this.page == Page.ABOUT, false, false, y));
 		y += CATEGORY_ROW_HEIGHT;
+		rows.add(new CatRow(KIND_EDIT_GUI, "Edit GUI", 0, false, false, false, y));
+		y += CATEGORY_ROW_HEIGHT;
 		rows.add(new CatRow(KIND_CHAT, "Chat", 1, this.page == Page.CHAT, true, this.chatExpanded, y));
 		y += CATEGORY_ROW_HEIGHT;
 		if (this.chatExpanded) {
@@ -733,67 +737,98 @@ public final class RaccoonConfigScreen extends Screen {
 
 	// ------------------------------------------------------------------ actions
 
+	/** Closes every expandable category, so only one main category stays open at a time. */
+	private void collapseCategories() {
+		this.chatExpanded = false;
+		this.funExpanded = false;
+		this.miscExpanded = false;
+	}
+
+	/** Opens the HUD position editor, same screen as {@code /rm edit}. */
+	private void openHudEditor() {
+		if (this.minecraft != null) {
+			this.minecraft.gui.setScreen(new GemstoneHudEditScreen(this.mod));
+		}
+	}
+
 	private void onCategoryClick(int kind, boolean arrowClick) {
 		setFocus(Focus.NONE);
 		this.rarityOpen = false;
 		this.testMenuOpen = false;
 		this.soundPopupOpen = false;
 		this.searchText = "";
+		if (kind == KIND_EDIT_GUI) {
+			openHudEditor();
+			return;
+		}
 		if (kind == KIND_ABOUT) {
+			collapseCategories();
 			this.page = Page.ABOUT;
-			this.miscExpanded = false;
-			this.chatExpanded = false;
 			this.optionsScroll = 0;
 		} else if (kind == KIND_CHAT) {
 			if (arrowClick) {
-				this.chatExpanded = !this.chatExpanded;
-				if (!this.chatExpanded && (this.page == Page.CHAT || this.page == Page.CHAT_PREFIX)) {
+				boolean expand = !this.chatExpanded;
+				collapseCategories();
+				this.chatExpanded = expand;
+				if (!expand && (this.page == Page.CHAT || this.page == Page.CHAT_PREFIX)) {
 					this.page = Page.NONE;
 				}
-				} else {
+			} else {
+				// Opening Chat also unfolds its Prefix subcategory.
+				collapseCategories();
+				this.chatExpanded = true;
 				this.page = Page.CHAT;
 			}
 			this.optionsScroll = 0;
 		} else if (kind == KIND_CHAT_PREFIX) {
-			this.page = Page.CHAT_PREFIX;
+			collapseCategories();
 			this.chatExpanded = true;
+			this.page = Page.CHAT_PREFIX;
 			this.optionsScroll = 0;
 		} else if (kind == KIND_MISC) {
 			if (arrowClick) {
-				this.miscExpanded = !this.miscExpanded;
-				if (!this.miscExpanded && (this.page == Page.DROP_ANIMATIONS || this.page == Page.MISC)) {
+				boolean expand = !this.miscExpanded;
+				collapseCategories();
+				this.miscExpanded = expand;
+				if (!expand && (this.page == Page.DROP_ANIMATIONS || this.page == Page.MISC)) {
 					this.page = Page.NONE;
 				}
 			} else {
-				this.page = Page.MISC;
+				collapseCategories();
 				this.miscExpanded = true;
+				this.page = Page.MISC;
 			}
 			this.optionsScroll = 0;
 		} else if (kind == KIND_DROP) {
-			this.page = Page.DROP_ANIMATIONS;
+			collapseCategories();
 			this.miscExpanded = true;
+			this.page = Page.DROP_ANIMATIONS;
 			this.optionsScroll = 0;
 		} else if (kind == KIND_FUN) {
 			if (arrowClick) {
-				this.funExpanded = !this.funExpanded;
-				if (!this.funExpanded && this.page == Page.GEMSTONE_COMBO) {
+				boolean expand = !this.funExpanded;
+				collapseCategories();
+				this.funExpanded = expand;
+				if (!expand && this.page == Page.GEMSTONE_COMBO) {
 					this.page = Page.NONE;
 				}
 			} else {
+				collapseCategories();
 				this.funExpanded = true;
-				if (this.page != Page.GEMSTONE_COMBO) {
-					this.page = Page.GEMSTONE_COMBO;
-				}
+				this.page = Page.GEMSTONE_COMBO;
 			}
 			this.optionsScroll = 0;
 		} else if (kind == KIND_GEMSTONE) {
-			this.page = Page.GEMSTONE_COMBO;
+			collapseCategories();
 			this.funExpanded = true;
+			this.page = Page.GEMSTONE_COMBO;
 			this.optionsScroll = 0;
 		} else if (kind == KIND_MINING) {
+			collapseCategories();
 			this.page = Page.MINING;
 			this.optionsScroll = 0;
 		} else if (kind == KIND_TEST) {
+			collapseCategories();
 			this.page = Page.TEST;
 			this.optionsScroll = 0;
 		}

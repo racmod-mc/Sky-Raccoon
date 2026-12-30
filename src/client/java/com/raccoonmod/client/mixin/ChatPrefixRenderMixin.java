@@ -1,7 +1,9 @@
 package com.raccoonmod.client.mixin;
 
 import com.raccoonmod.chat.ChatPrefixes;
+import com.raccoonmod.client.ChatHoverAccess;
 import com.raccoonmod.client.RaccoonModClient;
+import com.raccoonmod.client.SkyRaccoonTooltip;
 import com.raccoonmod.config.RaccoonConfig;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -103,6 +105,12 @@ public abstract class ChatPrefixRenderMixin {
 		graphics.updatePose(pose -> pose.translate(textShift, 0));
 		boolean hovered = graphics.handleMessage(textTop, opacity, rest);
 		graphics.updatePose(pose -> pose.translate(-textShift, 0));
+
+		// Sky Raccoon tooltip on the whole badge while the chat screen is open.
+		if (graphics instanceof ChatHoverAccess hover
+				&& hover.raccoonmod$isMouseOver(0, badgeTop, badgeWidth, badgeTop + badgeHeight)) {
+			hover.raccoonmod$showTooltip(SkyRaccoonTooltip.text());
+		}
 
 		this.hoveredOverCurrentMessage |= hovered;
 		boolean forceIcon;

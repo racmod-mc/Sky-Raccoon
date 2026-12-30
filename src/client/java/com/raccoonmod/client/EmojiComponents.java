@@ -5,6 +5,7 @@ import com.raccoonmod.client.mixin.TranslatableContentsAccessor;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.ComponentContents;
 import net.minecraft.network.chat.FontDescription;
+import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
 import net.minecraft.network.chat.contents.PlainTextContents;
@@ -61,7 +62,8 @@ public final class EmojiComponents {
 	/**
 	 * Flattens a component into explicitly styled pieces: text pieces keep the effective style
 	 * (parent style merged with their own) and emoji pieces use the emoji font without inheriting
-	 * colours or text formats, but keep click, hover and insertion actions.
+	 * colours or text formats, but keep click and insertion actions. Emoji pieces show the
+	 * Sky Raccoon tooltip when hovered in the open chat screen.
 	 */
 	private static Component transform(Component component, Style parentStyle) {
 		Style style = component.getStyle().applyTo(parentStyle);
@@ -119,12 +121,10 @@ public final class EmojiComponents {
 				.withItalic(false)
 				.withUnderlined(false)
 				.withStrikethrough(false)
-				.withObfuscated(false);
+				.withObfuscated(false)
+				.withHoverEvent(new HoverEvent.ShowText(SkyRaccoonTooltip.text()));
 		if (base.getClickEvent() != null) {
 			style = style.withClickEvent(base.getClickEvent());
-		}
-		if (base.getHoverEvent() != null) {
-			style = style.withHoverEvent(base.getHoverEvent());
 		}
 		if (base.getInsertion() != null) {
 			style = style.withInsertion(base.getInsertion());

@@ -5,8 +5,10 @@
 	"client": [
 		"DivanCoatingParticleMixin",
 		"ChatPrefixRenderMixin",
+		"ChatHoverAccessMixin",
 		"EmojiChatMixin",
 		"EmojiChatScreenMixin",
+		"EmojiPickerChatScreenMixin",
 		"EmojiSuggestionsMixin",
 		"TranslatableContentsAccessor"
 	],

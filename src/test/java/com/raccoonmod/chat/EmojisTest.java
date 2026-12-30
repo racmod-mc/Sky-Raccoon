@@ -22,16 +22,20 @@ class EmojisTest {
 	void catalogNamesAreLowerCaseAndUnique() {
 		List<String> names = new ArrayList<>();
 		for (Emojis.Emoji emoji : Emojis.all()) {
-			assertTrue(emoji.name().matches("[a-z][a-z0-9_]*"), emoji.name());
+			assertTrue(emoji.name().matches("[a-z0-9][a-z0-9_]*"), emoji.name());
 			assertTrue(names.add(emoji.name()), "duplicate name " + emoji.name());
 			assertEquals(Emojis.BASE_CODEPOINT + emoji.index(), emoji.codepoint());
 			assertEquals(":" + emoji.name() + ":", emoji.token());
 		}
-		assertEquals(48, Emojis.count());
+		assertEquals(1595, Emojis.count());
 		assertNotNull(Emojis.find("wilted_rose"));
 		assertNotNull(Emojis.find("raccoon"));
 		assertNotNull(Emojis.find("angry"));
 		assertNotNull(Emojis.find("apple"));
+		assertNotNull(Emojis.find("zany_face"));
+		assertNotNull(Emojis.find("1st_place_medal"));
+		assertNotNull(Emojis.find("a_button_blood_type"));
+		assertNull(Emojis.find("thumbs_up")); // same image as the historical "thumbsup" alias
 		assertEquals(Emojis.find("smile"), Emojis.find("SMILE"));
 		assertNull(Emojis.find("unknown"));
 		assertNull(Emojis.find(""));
@@ -104,6 +108,52 @@ class EmojisTest {
 	}
 
 	@Test
+	void searchFindsEmojisByName() {
+		assertEquals(Emojis.count(), Emojis.search("").size());
+		assertEquals(Emojis.count(), Emojis.search(null).size());
+		assertEquals(Emojis.count(), Emojis.search(" : ").size());
+		assertTrue(Emojis.search("raccoon").stream().anyMatch(e -> e.name().equals("raccoon")));
+		assertTrue(Emojis.search("ROCKET").stream().anyMatch(e -> e.name().equals("rocket")));
+		assertTrue(Emojis.search(":rocket:").stream().anyMatch(e -> e.name().equals("rocket")));
+		assertTrue(Emojis.search("green apple").stream().anyMatch(e -> e.name().equals("green_apple")));
+		assertTrue(Emojis.search("  green   apple ").stream().anyMatch(e -> e.name().equals("green_apple")));
+		assertTrue(Emojis.search("zzz").stream().anyMatch(e -> e.name().equals("zzz")));
+		assertTrue(Emojis.search("no_such_emoji_xyz").isEmpty());
+		for (Emojis.Emoji emoji : Emojis.search("heart")) {
+			assertTrue(emoji.name().contains("heart"), emoji.name());
+		}
+	}
+
+	@Test
+	void everyEmojiBelongsToOneCategory() {
+		assertTrue(Emojis.byCategory(Emojis.Category.FREQUENTLY_USED).isEmpty());
+		assertNotNull(Emojis.Category.FREQUENTLY_USED.icon());
+		int total = 0;
+		for (Emojis.Category category : Emojis.Category.values()) {
+			if (category == Emojis.Category.FREQUENTLY_USED) {
+				continue;
+			}
+			List<Emojis.Emoji> emojis = Emojis.byCategory(category);
+			assertFalse(emojis.isEmpty(), category.name());
+			for (Emojis.Emoji emoji : emojis) {
+				assertEquals(category, emoji.category(), emoji.name());
+			}
+			assertNotNull(category.icon(), "tab icon of " + category.name());
+			total += emojis.size();
+		}
+		assertEquals(Emojis.count(), total);
+		assertEquals(Emojis.Category.SMILEYS, Emojis.find("smile").category());
+		assertEquals(Emojis.Category.PEOPLE, Emojis.find("wave").category());
+		assertEquals(Emojis.Category.ANIMALS, Emojis.find("raccoon").category());
+		assertEquals(Emojis.Category.FOOD, Emojis.find("hamburger").category());
+		assertEquals(Emojis.Category.TRAVEL, Emojis.find("rocket").category());
+		assertEquals(Emojis.Category.ACTIVITIES, Emojis.find("trophy").category());
+		assertEquals(Emojis.Category.OBJECTS, Emojis.find("package").category());
+		assertEquals(Emojis.Category.SYMBOLS, Emojis.find("check").category());
+		assertEquals(Emojis.Category.FLAGS, Emojis.find("chequered_flag").category());
+	}
+
+	@Test
 	void suggestionTokensMatchTheCatalog() {
 		List<String> tokens = Emojis.suggestionTokens();
 		assertEquals(Emojis.count(), tokens.size());
@@ -130,16 +180,24 @@ class EmojisTest {
 		int glyphsPerRow = charRows.get(0).getAsString().length();
 		assertTrue(glyphsPerRow > 0, "at least one glyph per row");
 		int glyphCount = 0;
+		int paddingCells = 0;
 		for (int rowIndex = 0; rowIndex < charRows.size(); rowIndex++) {
 			String row = charRows.get(rowIndex).getAsString();
 			assertEquals(glyphsPerRow, row.length(), "every glyph row has the same length");
 			for (int col = 0; col < row.length(); col++) {
-				assertEquals(Emojis.BASE_CODEPOINT + glyphCount, row.charAt(col));
-				assertNotNull(Emojis.byCodepoint(row.charAt(col)));
+				char glyph = row.charAt(col);
+				if (glyph == '\0') {
+					paddingCells++;
+					continue;
+				}
+				assertEquals(Emojis.BASE_CODEPOINT + glyphCount, glyph);
+				assertNotNull(Emojis.byCodepoint(glyph));
 				glyphCount++;
 			}
 		}
 		assertEquals(Emojis.count(), glyphCount, "one glyph per emoji");
+		assertEquals(charRows.size() * glyphsPerRow, glyphCount + paddingCells, "only NUL padding cells after the last emoji");
+		assertTrue(paddingCells < glyphsPerRow, "at most one padded row");
 
 		byte[] png;
 		try (InputStream in = Emojis.class.getResourceAsStream("/assets/raccoonmod/textures/font/emoji.png")) {

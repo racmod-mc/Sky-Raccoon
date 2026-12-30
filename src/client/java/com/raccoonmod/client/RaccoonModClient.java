@@ -1,5 +1,6 @@
 package com.raccoonmod.client;
 
+import com.raccoonmod.chat.EmojiUsage;
 import com.raccoonmod.config.RaccoonConfig;
 import com.raccoonmod.drop.DropEvent;
 import com.raccoonmod.drop.DropParser;
@@ -13,6 +14,7 @@ import com.raccoonmod.prices.ItemPrice;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
+import net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 import net.fabricmc.loader.api.FabricLoader;
@@ -60,6 +62,8 @@ public final class RaccoonModClient implements ClientModInitializer {
 
 	private Path configPath;
 	private RaccoonConfig config;
+	private Path emojiUsagePath;
+	private EmojiUsage emojiUsage;
 	private DropAnimationManager manager;
 	private LevelUpAnimationManager levelUpManager;
 	private GemstoneComboManager gemstoneManager;
@@ -95,6 +99,8 @@ public final class RaccoonModClient implements ClientModInitializer {
 		instance = this;
 		this.configPath = FabricLoader.getInstance().getConfigDir().resolve(CONFIG_FILE_NAME);
 		this.config = RaccoonConfig.load(this.configPath);
+		this.emojiUsagePath = FabricLoader.getInstance().getConfigDir().resolve(EmojiUsage.FILE_NAME);
+		this.emojiUsage = EmojiUsage.load(this.emojiUsagePath);
 		this.items = new SkyblockItemRepository(FabricLoader.getInstance().getConfigDir().resolve(SkyblockItemRepository.CACHE_FILE_NAME));
 		this.items.loadInitial();
 		this.items.refreshIfStaleAsync();
@@ -106,6 +112,7 @@ public final class RaccoonModClient implements ClientModInitializer {
 		this.gemstoneManager = new GemstoneComboManager(() -> this.config);
 
 		ClientReceiveMessageEvents.GAME.register(this::onGameMessage);
+		ClientSendMessageEvents.CHAT.register(this::onChatSent);
 		ClientTickEvents.END_CLIENT_TICK.register(this::onEndTick);
 		HudElementRegistry.attachElementAfter(
 				VanillaHudElements.TITLE_AND_SUBTITLE,
@@ -240,6 +247,18 @@ public final class RaccoonModClient implements ClientModInitializer {
 		rememberScreenState(page, miscExpanded);
 	}
 
+	/** Counts the emojis of a chat message sent by the player for the Frequently Used tab. */
+	private void onChatSent(String message) {
+		if (this.emojiUsage == null || message == null || !this.emojiUsage.recordMessage(message)) {
+			return;
+		}
+		try {
+			this.emojiUsage.save(this.emojiUsagePath);
+		} catch (IOException e) {
+			System.err.println("[raccoonmod] Could not write " + this.emojiUsagePath + ": " + e.getMessage());
+		}
+	}
+
 	private void onGameMessage(Component message, boolean overlay) {
 		if (overlay || message == null) {
 			return;
@@ -352,6 +371,12 @@ public final class RaccoonModClient implements ClientModInitializer {
 	public static RaccoonConfig currentConfig() {
 		RaccoonModClient client = instance;
 		return client == null ? null : client.config;
+	}
+
+	/** Emoji use counts for the picker's Frequently Used tab, or {@code null} before initialization. */
+	public static EmojiUsage currentEmojiUsage() {
+		RaccoonModClient client = instance;
+		return client == null ? null : client.emojiUsage;
 	}
 
 	GemstoneComboManager gemstoneManager() {
