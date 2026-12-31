@@ -5,7 +5,6 @@
 	"client": [
 		"DivanCoatingParticleMixin",
 		"GameModeBreakMixin",
-		"ServerBlockUpdateMixin",
 		"ChatPrefixRenderMixin",
 		"ChatHoverAccessMixin",
 		"EmojiChatMixin",
