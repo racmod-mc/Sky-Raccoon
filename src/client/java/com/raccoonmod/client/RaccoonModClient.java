@@ -784,11 +784,11 @@ public final class RaccoonModClient implements ClientModInitializer {
 		client.recordLocalBreak(pos, state);
 	}
 
-	/** Called by the packet mixin for every block change sent by the server. */
-	public static void onServerBlockUpdate(BlockPos pos, BlockState state) {
+	/** Called by the packet mixin for every block change sent by the server, before it is applied. */
+	public static void onServerBlockUpdate(BlockPos pos, BlockState newState, BlockState oldState) {
 		RaccoonModClient client = instance;
 		if (client != null && pos != null) {
-			client.confirmLocalBreak(pos, state);
+			client.recordServerBlockUpdate(pos, newState, oldState);
 		}
 	}
 
@@ -824,23 +824,48 @@ public final class RaccoonModClient implements ClientModInitializer {
 		this.selfBreaks.add(new SelfBreak(pos.immutable(), state.getBlock(), type, now));
 	}
 
-	/** Marks the local break confirmed when the server sends the matching air block update. */
-	private void confirmLocalBreak(BlockPos pos, BlockState state) {
-		if (this.pendingBreaks.isEmpty()) {
+	/**
+	 * Handles a block change sent by the server. Hypixel's custom mining removes the aimed block
+	 * server-side without the client breaking it, so the aimed block disappearing while attack is
+	 * held is the local player's own break. Other players' blocks are ignored.
+	 */
+	private void recordServerBlockUpdate(BlockPos pos, BlockState newState, BlockState oldState) {
+		if (newState == null || newState.isAir() == false || oldState == null) {
 			return;
 		}
 		long now = System.nanoTime();
 		this.prunePendingBreaks(now);
+		boolean ownBreak = false;
 		for (int i = 0; i < this.pendingBreaks.size(); i++) {
 			if (this.pendingBreaks.get(i).pos.equals(pos)) {
 				this.pendingBreaks.remove(i);
-				if (state != null && state.isAir()) {
-					this.lastConfirmedBreakPos = pos.immutable();
-					this.lastConfirmedBreakNanos = now;
-				}
+				ownBreak = true;
+				break;
+			}
+		}
+		if (!ownBreak) {
+			Minecraft minecraft = Minecraft.getInstance();
+			ownBreak = minecraft.player != null && minecraft.level != null && minecraft.options != null
+					&& minecraft.options.keyAttack.isDown()
+					&& minecraft.hitResult instanceof BlockHitResult hit
+					&& hit.getType() == HitResult.Type.BLOCK
+					&& hit.getBlockPos().equals(pos);
+		}
+		if (!ownBreak) {
+			return;
+		}
+		this.lastConfirmedBreakPos = pos.immutable();
+		this.lastConfirmedBreakNanos = now;
+		MithrilBlock type = PowderMiningManager.powderBlock(oldState);
+		if (type == null) {
+			return;
+		}
+		for (SelfBreak entry : this.selfBreaks) {
+			if (entry.pos.equals(pos)) {
 				return;
 			}
 		}
+		this.selfBreaks.add(new SelfBreak(pos.immutable(), oldState.getBlock(), type, now));
 	}
 
 	/** Drops local breaks whose server confirmation did not arrive in time. */
@@ -869,11 +894,12 @@ public final class RaccoonModClient implements ClientModInitializer {
 
 	/**
 	 * Detects mined Mithril blocks and Titanium Ore, including the extra blocks broken by our own
-	 * Mining Spread. Only blocks the local player broke pop a splash: other players' breaks are
-	 * ignored. While the player holds attack on a Mithril or Titanium block, every Mithril and
-	 * Titanium block around it (a cube of radius {@link #MITHRIL_SCAN_RADIUS}) is watched; when one
-	 * disappears, it counts as mined only if the local player broke it directly or if it vanished
-	 * with the server confirmation of one of the local player's breaks (Mining Spread).
+	 * Mining Spread. Only blocks the local player mines pop a splash: other players' breaks are
+	 * ignored. A block counts as the local player's break when the aimed block disappears while
+	 * attack is held (or the client broke it itself), and as Mining Spread when it disappears in the
+	 * same server update as the local player's own break. While the player holds attack on a
+	 * Mithril or Titanium block, every Mithril and Titanium block around it (a cube of radius
+	 * {@link #MITHRIL_SCAN_RADIUS}) is watched for those own breaks.
 	 */
 	private void trackMithrilMining(Minecraft client) {
 		long now = System.nanoTime();
