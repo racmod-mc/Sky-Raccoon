@@ -60,6 +60,8 @@ public final class Emojis {
 		private final String id;
 		private final String label;
 		private final String iconName;
+		private Emoji cachedIcon;
+		private boolean iconResolved;
 
 		Category(String id, String label, String iconName) {
 			this.id = id;
@@ -79,7 +81,12 @@ public final class Emojis {
 
 		/** Emoji drawn on the category tab, or {@code null} when its name is not in the catalog. */
 		public Emoji icon() {
-			return find(this.iconName);
+			// Cached: the picker asks for it every frame.
+			if (!this.iconResolved) {
+				this.cachedIcon = find(this.iconName);
+				this.iconResolved = true;
+			}
+			return this.cachedIcon;
 		}
 
 		static Category byId(String id) {
@@ -93,7 +100,35 @@ public final class Emojis {
 	}
 
 	/** One chat emoji: its name (without colons), its position in the font and its catalog category. */
-	public record Emoji(String name, int index, Category category) {
+	public static final class Emoji {
+		private final String name;
+		private final int index;
+		private final Category category;
+		/** Lazily built strings, kept to avoid creating them again on every draw. */
+		private String glyph;
+		private String token;
+
+		private Emoji(String name, int index, Category category) {
+			this.name = name;
+			this.index = index;
+			this.category = category;
+		}
+
+		/** Name without colons, for example {@code smile}. */
+		public String name() {
+			return this.name;
+		}
+
+		/** Position of the emoji in the font and in the sprite sheet. */
+		public int index() {
+			return this.index;
+		}
+
+		/** Catalog category of this emoji. */
+		public Category category() {
+			return this.category;
+		}
+
 		/** Bitmap-font codepoint of this emoji. */
 		public int codepoint() {
 			return BASE_CODEPOINT + this.index;
@@ -101,12 +136,18 @@ public final class Emojis {
 
 		/** The glyph character rendered with the {@code raccoonmod:emoji} font. */
 		public String glyph() {
-			return String.valueOf((char) codepoint());
+			if (this.glyph == null) {
+				this.glyph = String.valueOf((char) codepoint());
+			}
+			return this.glyph;
 		}
 
 		/** The text token typed in chat, for example {@code :smile:}. */
 		public String token() {
-			return ":" + this.name + ":";
+			if (this.token == null) {
+				this.token = ":" + this.name + ":";
+			}
+			return this.token;
 		}
 	}
 

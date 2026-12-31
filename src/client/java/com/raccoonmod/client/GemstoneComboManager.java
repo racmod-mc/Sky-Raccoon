@@ -196,7 +196,9 @@ public final class GemstoneComboManager {
 		if (this.pendingPristineCount > 0 && this.pendingAgeSeconds(now) > PRISTINE_WAIT_SECONDS) {
 			this.pendingPristineCount = 0;
 		}
-		this.splashes.removeIf(splash -> splash.elapsedSeconds(now) >= SPLASH_DURATION_SECONDS);
+		if (!this.splashes.isEmpty()) {
+			this.splashes.removeIf(splash -> splash.elapsedSeconds(System.nanoTime()) >= SPLASH_DURATION_SECONDS);
+		}
 	}
 
 	/** Forgets the area, combo and splash texts (called when the player leaves the world). */

@@ -31,6 +31,17 @@ class GemstoneTest {
 	}
 
 	@Test
+	void mithrilSplashIsLimitedToTheDwarvenMines() {
+		assertTrue(GemstoneAreas.isDwarvenMines("Dwarven Mines"));
+		assertTrue(GemstoneAreas.isDwarvenMines("dwarven mines"));
+		assertFalse(GemstoneAreas.isDwarvenMines("Crystal Hollows"));
+		assertFalse(GemstoneAreas.isDwarvenMines("Glacite Mineshafts"));
+		assertFalse(GemstoneAreas.isDwarvenMines("Hub"));
+		assertFalse(GemstoneAreas.isDwarvenMines(""));
+		assertFalse(GemstoneAreas.isDwarvenMines(null));
+	}
+
+	@Test
 	void parsesPristineMessages() {
 		assertEquals(OptionalInt.of(15), PristineParser.parse("PRISTINE! You got x15 Flawed Ruby Gemstone."));
 		assertEquals(OptionalInt.of(7), PristineParser.parse("PRISTINE! You found Flawed Ruby Gemstone x7!"));

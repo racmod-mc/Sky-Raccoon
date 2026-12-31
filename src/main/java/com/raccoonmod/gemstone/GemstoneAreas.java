@@ -53,12 +53,31 @@ public final class GemstoneAreas {
 		return "";
 	}
 
+	/** True when {@code text} contains {@code part}, ignoring case, without allocating a lowercase copy. */
+	public static boolean containsIgnoreCase(String text, String part) {
+		if (text == null || part == null) {
+			return false;
+		}
+		int max = text.length() - part.length();
+		for (int i = 0; i <= max; i++) {
+			if (text.regionMatches(true, i, part, 0, part.length())) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** True for the Dwarven Mines only (not the Crystal Hollows or the Glacite Mineshafts). */
+	public static boolean isDwarvenMines(String area) {
+		return containsIgnoreCase(area, "dwarven mines");
+	}
+
 	/** True for the areas where gemstone blocks can be mined. */
 	public static boolean isMiningArea(String area) {
 		if (area == null || area.isEmpty()) {
 			return false;
 		}
-		String lower = area.toLowerCase(Locale.ROOT);
-		return lower.contains("dwarven mines") || lower.contains("crystal hollows") || lower.contains("mineshaft");
+		return containsIgnoreCase(area, "dwarven mines") || containsIgnoreCase(area, "crystal hollows")
+				|| containsIgnoreCase(area, "mineshaft");
 	}
 }

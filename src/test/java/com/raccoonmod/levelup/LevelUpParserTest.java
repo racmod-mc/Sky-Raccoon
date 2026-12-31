@@ -45,6 +45,56 @@ class LevelUpParserTest {
 		assertEquals(240, event.level());
 	}
 
+	@Test
+	void multiLineMessageWithRewardsUsesNewLevel() {
+		LevelUpEvent event = LevelUpParser.parse(
+				"SKYBLOCK LEVEL UP\nLevel 36 ➡ [37]\nREWARDS\n+5❤ Health");
+		assertNotNull(event);
+		assertEquals(37, event.level());
+	}
+
+	@Test
+	void multiLineMessageWithPaddedUnicodeSpacesIsParsed() {
+		LevelUpEvent event = LevelUpParser.parse(
+				"  §3§lSKYBLOCK LEVEL UP\n  \u00a0§bLevel 36 §8➡ §8[§637§8]\n  §6§lREWARDS\n  §c+5❤ Health");
+		assertNotNull(event);
+		assertEquals(37, event.level());
+	}
+
+	@Test
+	void splitHeaderAndLevelLinesAreCombined() {
+		LevelUpChatDetector detector = new LevelUpChatDetector();
+		assertNull(detector.onMessage("  SKYBLOCK LEVEL UP"));
+		LevelUpEvent event = detector.onMessage("  Level 36 ➡ [37]");
+		assertNotNull(event);
+		assertEquals(37, event.level());
+		assertNull(detector.onMessage("  REWARDS"));
+		assertNull(detector.onMessage("  +5❤ Health"));
+	}
+
+	@Test
+	void detectorHandlesSingleMultiLineMessage() {
+		LevelUpChatDetector detector = new LevelUpChatDetector();
+		LevelUpEvent event = detector.onMessage("SKYBLOCK LEVEL UP\nLevel 36 ➡ [37]\nREWARDS\n+5❤ Health");
+		assertNotNull(event);
+		assertEquals(37, event.level());
+		assertNull(detector.onMessage("Level 36 ➡ [37]"), "no pending header after a full message");
+	}
+
+	@Test
+	void headerFollowedByAnotherMessageDoesNotTrigger() {
+		LevelUpChatDetector detector = new LevelUpChatDetector();
+		assertNull(detector.onMessage("SKYBLOCK LEVEL UP"));
+		assertNull(detector.onMessage("Guild > Steve: hello"));
+		assertNull(detector.onMessage("Level 36 ➡ [37]"));
+	}
+
+	@Test
+	void levelLineAloneDoesNotTrigger() {
+		LevelUpChatDetector detector = new LevelUpChatDetector();
+		assertNull(detector.onMessage("Level 36 ➡ [37]"));
+	}
+
 	@ParameterizedTest
 	@ValueSource(strings = {
 			"SKYBLOCK LEVEL UP Level",

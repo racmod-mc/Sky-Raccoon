@@ -38,7 +38,21 @@ public final class ChatPrefixes {
 	public record Match(Kind kind, String prefix, String label) {
 	}
 
+	/** All prefixes in matching order, with their label precomputed (matches are immutable and shared). */
+	private static final Match[] MATCHES = buildMatches();
+
 	private ChatPrefixes() {
+	}
+
+	private static Match[] buildMatches() {
+		java.util.List<Match> matches = new java.util.ArrayList<>();
+		for (Kind kind : Kind.values()) {
+			for (String prefix : kind.prefixes) {
+				String label = kind == Kind.PRIVATE_MESSAGE ? prefix.trim() : kind.label;
+				matches.add(new Match(kind, prefix, label));
+			}
+		}
+		return matches.toArray(new Match[0]);
 	}
 
 	/** Finds the Hypixel chat prefix at the start of a plain chat line, or {@code null}. */
@@ -46,12 +60,9 @@ public final class ChatPrefixes {
 		if (plain == null || plain.isEmpty()) {
 			return null;
 		}
-		for (Kind kind : Kind.values()) {
-			for (String prefix : kind.prefixes()) {
-				if (plain.startsWith(prefix)) {
-					String label = kind == Kind.PRIVATE_MESSAGE ? prefix.trim() : kind.label();
-					return new Match(kind, prefix, label);
-				}
+		for (Match match : MATCHES) {
+			if (plain.startsWith(match.prefix())) {
+				return match;
 			}
 		}
 		return null;

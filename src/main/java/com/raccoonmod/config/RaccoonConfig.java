@@ -108,6 +108,12 @@ public final class RaccoonConfig {
 	/** Hide the white, yellow and orange dust around a full Armor of Divan with Divan's Powder Coating. */
 	public boolean hideDivanCoatingParticles = false;
 
+	/** Show the Mithril Powder splash text on each mined Mithril block (including Mining Spread blocks). */
+	public boolean powderMiningSplash = true;
+
+	/** Show the Gemstone Powder splash when a Crystal Hollows treasure chest gives Gemstone Powder. */
+	public boolean gemstonePowderSplash = true;
+
 	/** Replace :emoji_name: with emojis in chat and suggest emoji names with Tab. */
 	public boolean chatEmojis = true;
 
@@ -268,6 +274,50 @@ public final class RaccoonConfig {
 			gemstoneComboHudOpacity = 1.0F;
 		}
 		gemstoneComboHudOpacity = Math.max(0.0F, Math.min(1.0F, gemstoneComboHudOpacity));
+	}
+
+	private static float clampPercent(float value, float min, float max) {
+		if (Float.isNaN(value)) {
+			return min;
+		}
+		return Math.max(min, Math.min(max, value));
+	}
+
+	/** Snaps the Gemstone Powder accessory bonus to one of its values: 0, 5, 7.5 or 10. */
+	private static float snapGemstonePowderAccessory(float value) {
+		if (Float.isNaN(value)) {
+			return 0.0F;
+		}
+		if (value >= 8.75F) {
+			return 10.0F;
+		}
+		if (value >= 6.25F) {
+			return 7.5F;
+		}
+		if (value > 2.5F) {
+			return 5.0F;
+		}
+		return 0.0F;
+	}
+
+	/** Snaps the Powder accessory bonus to one of the four accessory values: 0, 2.5, 5, 7.5 or 10. */
+	private static float snapPowderAccessory(float value) {
+		if (Float.isNaN(value)) {
+			return 0.0F;
+		}
+		if (value >= 8.75F) {
+			return 10.0F;
+		}
+		if (value >= 6.25F) {
+			return 7.5F;
+		}
+		if (value >= 3.75F) {
+			return 5.0F;
+		}
+		if (value >= 1.25F) {
+			return 2.5F;
+		}
+		return 0.0F;
 	}
 
 	/**

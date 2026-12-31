@@ -26,9 +26,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import java.util.List;
 
 /**
- * Adds the Sky Raccoon emoji picker to the chat screen: small smile-emoji buttons on both sides of
- * the chat bar open a searchable emoji panel with category tabs, on the left or aligned on the right;
- * clicking an emoji inserts its {@code :name:} token at the cursor of the chat message. The panel is only active while the chat screen is open and
+ * Adds the Sky Raccoon emoji picker to the chat screen: a small smile-emoji button right of the chat
+ * bar opens a searchable emoji panel with category tabs, aligned on the right. Hovering an emoji
+ * shows its {@code :name:} token; clicking it inserts the token at the cursor of the chat message. The panel is only active while the chat screen is open and
  * only when chat emojis are enabled in the config.
  */
 @Mixin(ChatScreen.class)
@@ -49,9 +49,8 @@ public abstract class EmojiPickerChatScreenMixin {
 		if (this.input == null || !emojisEnabled()) {
 			return;
 		}
-		// Make room for the emoji buttons on both sides of the chat bar.
-		this.input.setX(EmojiPicker.INPUT_X);
-		this.input.setWidth(this.input.getWidth() - (EmojiPicker.INPUT_X - 4) - EmojiPicker.RIGHT_RESERVED);
+		// Make room for the emoji button right of the chat bar.
+		this.input.setWidth(this.input.getWidth() - EmojiPicker.RIGHT_RESERVED);
 		this.raccoonmod$picker = new EmojiPicker(Minecraft.getInstance().font, RaccoonModClient.currentEmojiUsage());
 		this.raccoonmod$buttonEmoji = Emojis.find("smile");
 		if (this.raccoonmod$buttonEmoji == null) {
@@ -74,11 +73,9 @@ public abstract class EmojiPickerChatScreenMixin {
 		int screenWidth = Minecraft.getInstance().getWindow().getGuiScaledWidth();
 		int screenHeight = Minecraft.getInstance().getWindow().getGuiScaledHeight();
 		int buttonY = screenHeight - 14;
-		boolean hovered = EmojiPicker.isOverButton(mouseX, mouseY, screenHeight);
-		EmojiPicker.renderButton(graphics, Minecraft.getInstance().font, EmojiPicker.BUTTON_X, buttonY, this.raccoonmod$buttonEmoji, hovered);
-		boolean rightHovered = EmojiPicker.isOverRightButton(mouseX, mouseY, screenWidth, screenHeight);
-		EmojiPicker.renderButton(graphics, Minecraft.getInstance().font, EmojiPicker.rightButtonX(screenWidth), buttonY,
-				this.raccoonmod$buttonEmoji, rightHovered);
+		boolean hovered = EmojiPicker.isOverButton(mouseX, mouseY, screenWidth, screenHeight);
+		EmojiPicker.renderButton(graphics, Minecraft.getInstance().font, EmojiPicker.buttonX(screenWidth), buttonY,
+				this.raccoonmod$buttonEmoji, hovered);
 		if (picker.isOpen()) {
 			picker.render(graphics, mouseX, mouseY, a);
 		}
@@ -92,19 +89,16 @@ public abstract class EmojiPickerChatScreenMixin {
 		}
 		int screenWidth = Minecraft.getInstance().getWindow().getGuiScaledWidth();
 		int screenHeight = Minecraft.getInstance().getWindow().getGuiScaledHeight();
-		if (event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
-			boolean leftButton = EmojiPicker.isOverButton(event.x(), event.y(), screenHeight);
-			boolean rightButton = EmojiPicker.isOverRightButton(event.x(), event.y(), screenWidth, screenHeight);
-			if (leftButton || rightButton) {
-				AbstractWidget.playButtonClickSound(Minecraft.getInstance().getSoundManager());
-				if (picker.isOpen()) {
-					this.raccoonmod$closePicker(picker);
-				} else {
-					this.raccoonmod$openPicker(picker, rightButton);
-				}
-				cir.setReturnValue(true);
-				return;
+		if (event.button() == InputConstants.MOUSE_BUTTON_LEFT
+				&& EmojiPicker.isOverButton(event.x(), event.y(), screenWidth, screenHeight)) {
+			AbstractWidget.playButtonClickSound(Minecraft.getInstance().getSoundManager());
+			if (picker.isOpen()) {
+				this.raccoonmod$closePicker(picker);
+			} else {
+				this.raccoonmod$openPicker(picker);
 			}
+			cir.setReturnValue(true);
+			return;
 		}
 		if (!picker.isOpen()) {
 			return;
@@ -174,9 +168,9 @@ public abstract class EmojiPickerChatScreenMixin {
 	}
 
 	@Unique
-	private void raccoonmod$openPicker(EmojiPicker picker, boolean alignRight) {
+	private void raccoonmod$openPicker(EmojiPicker picker) {
 		Minecraft minecraft = Minecraft.getInstance();
-		picker.open(minecraft.getWindow().getGuiScaledWidth(), minecraft.getWindow().getGuiScaledHeight(), alignRight);
+		picker.open(minecraft.getWindow().getGuiScaledWidth(), minecraft.getWindow().getGuiScaledHeight());
 		Screen screen = (Screen) (Object) this;
 		this.input.setCanLoseFocus(true);
 		screen.setFocused(picker.search());

@@ -4,6 +4,9 @@ import com.mojang.blaze3d.platform.InputConstants;
 import com.raccoonmod.config.RaccoonConfig;
 import com.raccoonmod.drop.DropTier;
 import com.raccoonmod.gemstone.HsvColor;
+import com.raccoonmod.powder.HeldDrill;
+import com.raccoonmod.powder.HeldGemstoneDrill;
+import com.raccoonmod.powder.PowderBoostState;
 import com.raccoonmod.prices.ItemPrice;
 import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.loader.api.ModContainer;
@@ -143,6 +146,7 @@ public final class RaccoonConfigScreen extends Screen {
 	private boolean miscExpanded = false;
 	private boolean funExpanded = false;
 	private boolean chatExpanded = false;
+	private boolean miningExpanded = false;
 	private boolean gemstoneComboOpen = true;
 	private boolean valueFilterOpen = false;
 	private boolean rarityOpen = false;
@@ -162,6 +166,17 @@ public final class RaccoonConfigScreen extends Screen {
 	private int optionsScroll = 0;
 	private int maxOptionsScroll = 0;
 	private int optionsTotalHeight = 0;
+	/** Wrapped option descriptions, kept so each card does not re-wrap its text every frame. */
+	private final Map<String, WrappedDescription> descriptionCache = new HashMap<>();
+	/** Cached page description (recomputed at most twice a second and on page change). */
+	private String cachedDescription;
+	private Page cachedDescriptionPage;
+	private boolean cachedDescriptionSearching;
+	private long cachedDescriptionExpiryNanos;
+
+	private record WrappedDescription(float scale, List<String> lines) {
+	}
+
 	private String draggingSlider = null;
 	private boolean draggingOptionsBar = false;
 	/** "disc", "value" or "opacity" while a color picker control is dragged. */
@@ -184,7 +199,7 @@ public final class RaccoonConfigScreen extends Screen {
 	private final String modTitle = "Sky Raccoon";
 
 	/** The right panel shows exactly one page, or the placeholder when none is selected. */
-	enum Page { ABOUT, NONE, MISC, DROP_ANIMATIONS, GEMSTONE_COMBO, MINING, CHAT, CHAT_PREFIX, TEST }
+	enum Page { ABOUT, NONE, MISC, DROP_ANIMATIONS, GEMSTONE_COMBO, POWDER_MINING, MINING, CHAT, CHAT_PREFIX, TEST }
 
 	private enum Focus { NONE, SEARCH, MIN_VALUE, SOUND_SEARCH, COLOR_HEX }
 
@@ -200,6 +215,7 @@ public final class RaccoonConfigScreen extends Screen {
 	private static final int KIND_CHAT = 7;
 	private static final int KIND_CHAT_PREFIX = 8;
 	private static final int KIND_EDIT_GUI = 9;
+	private static final int KIND_POWDER_MINING = 10;
 	private static final int TEST_BUTTON_WIDTH = 100;
 	private static final int ABOUT_BUTTON_WIDTH = 130;
 	private static final int ABOUT_BUTTON_HEIGHT = 18;
@@ -286,6 +302,7 @@ public final class RaccoonConfigScreen extends Screen {
 		this.page = initialPage == null ? Page.ABOUT : initialPage;
 		this.miscExpanded = miscExpanded || this.page == Page.MISC || this.page == Page.DROP_ANIMATIONS;
 		this.funExpanded = this.page == Page.GEMSTONE_COMBO;
+		this.miningExpanded = this.page == Page.MINING || this.page == Page.POWDER_MINING;
 		this.chatExpanded = this.page == Page.CHAT || this.page == Page.CHAT_PREFIX;
 		String name = "Sky Raccoon";
 		String version = "dev";
@@ -343,6 +360,8 @@ public final class RaccoonConfigScreen extends Screen {
 		this.draggingPickerId = null;
 		this.hexEdit = "";
 		this.pickerInitId = null;
+		this.descriptionCache.clear();
+		this.cachedDescription = null;
 		layoutOptions();
 	}
 
@@ -466,6 +485,15 @@ public final class RaccoonConfigScreen extends Screen {
 		);
 	}
 
+	private List<Opt> powderMiningOptions() {
+		return List.of(
+				new Opt(OptKind.BOOL, "powdersplash", "Mithril Powder Splash",
+						"Show a Mithril Powder splash on each Mithril block mined in the Dwarven Mines, including Mining Spread blocks. The color shows the block base amount.", CARD_HEIGHT, 0),
+				new Opt(OptKind.BOOL, "gempowdersplash", "Gemstone Powder Splash",
+						"Show a Gemstone Powder splash when a Crystal Hollows treasure chest gives Gemstone Powder.", CARD_HEIGHT, 0)
+		);
+	}
+
 	private Opt divanParticlesOption() {
 		return new Opt(OptKind.BOOL, "divanparticles", "Divan Particles",
 				"Hide the white, yellow and orange coating dust particles around a full Armor of Divan.", CARD_HEIGHT, 0);
@@ -500,6 +528,7 @@ public final class RaccoonConfigScreen extends Screen {
 		all.add(chatEmojiOption());
 		all.addAll(chatPrefixOptions());
 		all.add(divanParticlesOption());
+		all.addAll(powderMiningOptions());
 		all.add(new Opt(OptKind.ACCORDION, "levelUp", "Level Up",
 				"SkyBlock level up animation and sound.", ACCORDION_HEIGHT, 0));
 		all.add(new Opt(OptKind.ACCORDION, "gemstoneCombo", "Gemstone Combo",
@@ -531,6 +560,14 @@ public final class RaccoonConfigScreen extends Screen {
 		}
 		if (this.page == Page.MINING) {
 			defs.add(divanParticlesOption());
+			return defs;
+		}
+		if (this.page == Page.POWDER_MINING) {
+			// The two splash switches are shown directly, without an accordion.
+			for (Opt opt : powderMiningOptions()) {
+				opt.depth = 0;
+				defs.add(opt);
+			}
 			return defs;
 		}
 		if (this.page == Page.CHAT) {
@@ -645,6 +682,8 @@ public final class RaccoonConfigScreen extends Screen {
 			case "gemcombo" -> config.gemstoneCombo;
 			case "gemsplash" -> config.gemstoneSplash;
 			case "divanparticles" -> config.hideDivanCoatingParticles;
+			case "powdersplash" -> config.powderMiningSplash;
+			case "gempowdersplash" -> config.gemstonePowderSplash;
 			case "emojis" -> config.chatEmojis;
 			case "chatfriend" -> config.chatPrefixFriends;
 			case "chatguild" -> config.chatPrefixGuild;
@@ -667,6 +706,8 @@ public final class RaccoonConfigScreen extends Screen {
 			case "gemcombo" -> config.gemstoneCombo = !config.gemstoneCombo;
 			case "gemsplash" -> config.gemstoneSplash = !config.gemstoneSplash;
 			case "divanparticles" -> config.hideDivanCoatingParticles = !config.hideDivanCoatingParticles;
+			case "powdersplash" -> config.powderMiningSplash = !config.powderMiningSplash;
+			case "gempowdersplash" -> config.gemstonePowderSplash = !config.gemstonePowderSplash;
 			case "emojis" -> config.chatEmojis = !config.chatEmojis;
 			case "chatfriend" -> config.chatPrefixFriends = !config.chatPrefixFriends;
 			case "chatguild" -> config.chatPrefixGuild = !config.chatPrefixGuild;
@@ -701,8 +742,13 @@ public final class RaccoonConfigScreen extends Screen {
 					false, false, y));
 			y += CATEGORY_ROW_HEIGHT;
 		}
-		rows.add(new CatRow(KIND_MINING, "Mining", 1, this.page == Page.MINING, false, false, y));
+		rows.add(new CatRow(KIND_MINING, "Mining", 1, this.page == Page.MINING, true, this.miningExpanded, y));
 		y += CATEGORY_ROW_HEIGHT;
+		if (this.miningExpanded) {
+			rows.add(new CatRow(KIND_POWDER_MINING, "Powder Mining", 2, this.page == Page.POWDER_MINING,
+					false, false, y));
+			y += CATEGORY_ROW_HEIGHT;
+		}
 		rows.add(new CatRow(KIND_MISC, "Miscellaneous", 1, this.page == Page.MISC, true, this.miscExpanded, y));
 		y += CATEGORY_ROW_HEIGHT;
 		if (this.miscExpanded) {
@@ -715,24 +761,46 @@ public final class RaccoonConfigScreen extends Screen {
 	}
 
 	private String categoryDescription() {
-		if (isSearching()) {
-			return "Search results across all settings.";
+		long now = System.nanoTime();
+		boolean searching = isSearching();
+		if (this.cachedDescription != null && now < this.cachedDescriptionExpiryNanos
+				&& this.cachedDescriptionPage == this.page && this.cachedDescriptionSearching == searching) {
+			return this.cachedDescription;
 		}
-		return switch (this.page) {
-			case ABOUT -> "Information about Sky Raccoon.";
-			case MISC -> "Other Sky Raccoon settings.";
-			case MINING -> "Mining settings.";
-			case CHAT -> "Emojis in chat.";
-			case CHAT_PREFIX -> "Replace Hypixel chat prefixes with colored badges.";
-			case DROP_ANIMATIONS -> "Choose which drops trigger the animation.";
-			case GEMSTONE_COMBO -> {
-				String area = this.mod.gemstoneManager() == null ? "" : this.mod.gemstoneManager().area();
-				yield "Gemstone combo and Pristine splash. Use /rm edit to move and resize the HUD. Area: "
-						+ (area.isEmpty() ? "not detected" : area);
-			}
-			case TEST -> "Play a test for each feature.";
-			case NONE -> "Pick a subcategory on the left.";
-		};
+		String description;
+		if (searching) {
+			description = "Search results across all settings.";
+		} else {
+			description = switch (this.page) {
+				case ABOUT -> "Information about Sky Raccoon.";
+				case MISC -> "Other Sky Raccoon settings.";
+				case MINING -> "Mining settings.";
+				case CHAT -> "Emojis in chat.";
+				case CHAT_PREFIX -> "Replace Hypixel chat prefixes with colored badges.";
+				case DROP_ANIMATIONS -> "Choose which drops trigger the animation.";
+				case GEMSTONE_COMBO -> {
+					String area = this.mod.gemstoneManager() == null ? "" : this.mod.gemstoneManager().area();
+					yield "Gemstone combo and Pristine splash. Use /rm edit to move and resize the HUD. Area: "
+							+ (area.isEmpty() ? "not detected" : area);
+				}
+				case POWDER_MINING -> {
+					HeldDrill drill = this.mod.powderManager() == null ? HeldDrill.NONE : this.mod.powderManager().heldDrill();
+					HeldGemstoneDrill gemDrill = this.mod.gemstonePowderManager() == null ? HeldGemstoneDrill.NONE
+							: this.mod.gemstonePowderManager().heldDrill();
+					PowderBoostState state = this.mod.powderBoosts() == null ? PowderBoostState.EMPTY
+							: this.mod.powderBoosts().snapshot();
+					yield "Auto boosts: " + state.summary() + ". Drill: " + drill.summary()
+							+ ". Gemstone drill: " + gemDrill.summary();
+				}
+				case TEST -> "Play a test for each feature.";
+				case NONE -> "Pick a subcategory on the left.";
+			};
+		}
+		this.cachedDescription = description;
+		this.cachedDescriptionPage = this.page;
+		this.cachedDescriptionSearching = searching;
+		this.cachedDescriptionExpiryNanos = now + 500_000_000L;
+		return description;
 	}
 
 	// ------------------------------------------------------------------ actions
@@ -741,6 +809,7 @@ public final class RaccoonConfigScreen extends Screen {
 	private void collapseCategories() {
 		this.chatExpanded = false;
 		this.funExpanded = false;
+		this.miningExpanded = false;
 		this.miscExpanded = false;
 	}
 
@@ -824,8 +893,23 @@ public final class RaccoonConfigScreen extends Screen {
 			this.page = Page.GEMSTONE_COMBO;
 			this.optionsScroll = 0;
 		} else if (kind == KIND_MINING) {
+			if (arrowClick) {
+				boolean expand = !this.miningExpanded;
+				collapseCategories();
+				this.miningExpanded = expand;
+				if (!expand && (this.page == Page.MINING || this.page == Page.POWDER_MINING)) {
+					this.page = Page.NONE;
+				}
+			} else {
+				collapseCategories();
+				this.miningExpanded = true;
+				this.page = Page.MINING;
+			}
+			this.optionsScroll = 0;
+		} else if (kind == KIND_POWDER_MINING) {
 			collapseCategories();
-			this.page = Page.MINING;
+			this.miningExpanded = true;
+			this.page = Page.POWDER_MINING;
 			this.optionsScroll = 0;
 		} else if (kind == KIND_TEST) {
 			collapseCategories();
@@ -883,7 +967,7 @@ public final class RaccoonConfigScreen extends Screen {
 		float value = (float) ((mouseX - sliderX) / (double) SLIDER_WIDTH);
 		value = Math.max(0.0F, Math.min(1.0F, value));
 		RaccoonConfig config = this.mod.config();
-	switch (id) {
+		switch (id) {
 			case "levelupvolume" -> {
 				float v = Math.round(value * 100.0F) / 100.0F;
 				if (Math.abs(v - config.levelUpVolume) > 0.0001F) {
@@ -916,6 +1000,7 @@ public final class RaccoonConfigScreen extends Screen {
 		float frac = (float) ((mouseY - top) / (double) Math.max(1, bottom - top));
 		frac = Math.max(0.0F, Math.min(1.0F, frac));
 		this.optionsScroll = Math.round(frac * this.maxOptionsScroll);
+		layoutOptions();
 	}
 
 	private void toggleRarity(DropTier tier) {
@@ -1002,6 +1087,8 @@ public final class RaccoonConfigScreen extends Screen {
 		if (!this.mod.saveConfig()) {
 			setStatus("Could not save the config (see the log).", COLOR_RED);
 		}
+		// A setting change can show or hide other options, so refresh the layout.
+		layoutOptions();
 	}
 
 	private List<String> allSoundIds() {
@@ -1184,6 +1271,8 @@ public final class RaccoonConfigScreen extends Screen {
 		config.gemstoneCombo = on;
 		config.gemstoneSplash = on;
 		config.hideDivanCoatingParticles = on;
+		config.powderMiningSplash = on;
+		config.gemstonePowderSplash = on;
 		config.chatEmojis = on;
 		config.chatPrefixFriends = on;
 		config.chatPrefixGuild = on;
@@ -1498,6 +1587,7 @@ public final class RaccoonConfigScreen extends Screen {
 			this.testMenuOpen = false;
 			this.optionsScroll -= (int) Math.round(scrollY * 20);
 			this.optionsScroll = Math.max(0, Math.min(this.maxOptionsScroll, this.optionsScroll));
+			layoutOptions();
 			return true;
 		}
 		return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
@@ -1608,7 +1698,6 @@ public final class RaccoonConfigScreen extends Screen {
 
 	@Override
 	public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
-		layoutOptions();
 		if (this.rarityOpen && rarityPopupRect() == null) {
 			this.rarityOpen = false;
 		}
@@ -1688,8 +1777,8 @@ public final class RaccoonConfigScreen extends Screen {
 		} else if (this.page == Page.ABOUT) {
 			drawAboutPage(g, mouseX, mouseY);
 		} else if (this.page == Page.DROP_ANIMATIONS || this.page == Page.MISC || this.page == Page.GEMSTONE_COMBO
-				|| this.page == Page.MINING || this.page == Page.CHAT || this.page == Page.CHAT_PREFIX
-				|| this.page == Page.TEST) {
+				|| this.page == Page.POWDER_MINING || this.page == Page.MINING || this.page == Page.CHAT
+				|| this.page == Page.CHAT_PREFIX || this.page == Page.TEST) {
 			drawPlacedOptions(g, mouseX, mouseY);
 		} else {
 			drawPlaceholder(g, "Choose a subcategory", "Select a subcategory on the left to view its settings.");
@@ -1723,8 +1812,8 @@ public final class RaccoonConfigScreen extends Screen {
 		}
 		for (CatRow row : rows) {
 			int color = row.selected ? COLOR_CATEGORY_SELECTED
-					: (row.kind == KIND_DROP || row.kind == KIND_GEMSTONE || row.kind == KIND_CHAT_PREFIX
-							? COLOR_SUBCATEGORY : COLOR_CATEGORY);
+					: (row.kind == KIND_DROP || row.kind == KIND_GEMSTONE || row.kind == KIND_POWDER_MINING
+							|| row.kind == KIND_CHAT_PREFIX ? COLOR_SUBCATEGORY : COLOR_CATEGORY);
 			float anchorX = this.windowX + (this.leftPanelWidth + 20 + Math.max(0, row.indent - 1) * 10) / 2F;
 			int textWidth = this.font.width(row.label);
 			g.pose().pushMatrix();
@@ -1850,7 +1939,8 @@ public final class RaccoonConfigScreen extends Screen {
 				int cy = placed.y + 23;
 				drawDarkRect(g, cx, cy, DROPDOWN_WIDTH, DROPDOWN_HEIGHT, false);
 				drawTriangle(g, cx + DROPDOWN_WIDTH - 12, cy + 4, 6, true, COLOR_TEXT);
-				drawLeftScaledMaxWidth(g, raritySummary(), cx + 3, cy + 3, 0xFFA0A0A0,
+				String summary = raritySummary();
+				drawLeftScaledMaxWidth(g, summary, cx + 3, cy + 3, 0xFFA0A0A0,
 						DROPDOWN_WIDTH - 16, false);
 			}
 			case SOUND -> {
@@ -2223,7 +2313,11 @@ public final class RaccoonConfigScreen extends Screen {
 	/** Advances the toggle animation of one switch over {@link #SWITCH_ANIMATION_MS} and returns its position (0..1). */
 	private float switchProgress(String id, boolean value) {
 		float target = value ? 1.0F : 0.0F;
-		SwitchAnim anim = this.switchAnimations.computeIfAbsent(id, key -> new SwitchAnim(target));
+		SwitchAnim anim = this.switchAnimations.get(id);
+		if (anim == null) {
+			anim = new SwitchAnim(target);
+			this.switchAnimations.put(id, anim);
+		}
 		long now = System.nanoTime();
 		float elapsedSeconds = Math.max(0.0F, (now - anim.lastUpdateNanos) / 1_000_000_000.0F);
 		anim.lastUpdateNanos = now;
@@ -2354,15 +2448,23 @@ public final class RaccoonConfigScreen extends Screen {
 		if (description == null || description.isEmpty()) {
 			return;
 		}
-		float scale = 1.0F;
-		List<String> lines;
-		while (true) {
-			lines = wrapText(description, (int) (width / scale) - 10);
-			if (lines.size() * scale * (this.font.lineHeight + 1) < height || scale <= 0.2F) {
-				break;
+		String key = width + "x" + height + ":" + description;
+		WrappedDescription wrapped = this.descriptionCache.get(key);
+		if (wrapped == null) {
+			float computedScale = 1.0F;
+			List<String> computedLines;
+			while (true) {
+				computedLines = wrapText(description, (int) (width / computedScale) - 10);
+				if (computedLines.size() * computedScale * (this.font.lineHeight + 1) < height || computedScale <= 0.2F) {
+					break;
+				}
+				computedScale -= 0.125F;
 			}
-			scale -= 0.125F;
+			wrapped = new WrappedDescription(computedScale, computedLines);
+			this.descriptionCache.put(key, wrapped);
 		}
+		float scale = wrapped.scale();
+		List<String> lines = wrapped.lines();
 		g.pose().pushMatrix();
 		g.pose().translate(x, y);
 		g.pose().scale(scale, scale);

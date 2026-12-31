@@ -8,40 +8,63 @@ import com.raccoonmod.drop.DropTier;
 import com.raccoonmod.drop.TestDrops;
 import com.raccoonmod.gemstone.GemstoneAreas;
 import com.raccoonmod.gemstone.PristineParser;
+import com.raccoonmod.levelup.LevelUpChatDetector;
 import com.raccoonmod.levelup.LevelUpEvent;
-import com.raccoonmod.levelup.LevelUpParser;
 import com.raccoonmod.prices.ItemPrice;
+import com.raccoonmod.powder.AccessoryBagParser;
+import com.raccoonmod.powder.DimensionalArmorParser;
+import com.raccoonmod.powder.HeldDrill;
+import com.raccoonmod.powder.HeldDrillParser;
+import com.raccoonmod.powder.HeldGemstoneDrill;
+import com.raccoonmod.powder.HotmMenuParser;
+import com.raccoonmod.powder.MithrilBlock;
+import com.raccoonmod.powder.PowderBoostTracker;
+import com.raccoonmod.powder.PowderTabParser;
+import com.raccoonmod.powder.TreasureChestParser;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 import net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
+import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.ChatScreen;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.Style;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.component.ItemLore;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.OptionalInt;
+import java.util.OptionalLong;
 import java.util.Random;
 
 /**
@@ -59,6 +82,14 @@ public final class RaccoonModClient implements ClientModInitializer {
 	private static final long GEMSTONE_WATCH_NANOS = 5_000_000_000L;
 	/** Most gemstone blocks watched at the same time. */
 	private static final int MAX_GEMSTONE_WATCHES = 24;
+	/** How long a Mithril block seen near the mined block is watched for disappearing (nanoseconds). */
+	private static final long MITHRIL_WATCH_NANOS = 5_000_000_000L;
+	/** Most Mithril blocks watched at the same time (covers the Mining Spread area). */
+	private static final int MAX_MITHRIL_WATCHES = 512;
+	/** Radius around the mined block scanned for Mithril blocks, to catch Mining Spread breaks. */
+	private static final int MITHRIL_SCAN_RADIUS = 5;
+	/** Minimum delay between two scans of the same Mithril cube (refreshes the watched blocks). */
+	private static final long MITHRIL_RESCAN_NANOS = 1_000_000_000L;
 
 	private Path configPath;
 	private RaccoonConfig config;
@@ -67,6 +98,16 @@ public final class RaccoonModClient implements ClientModInitializer {
 	private DropAnimationManager manager;
 	private LevelUpAnimationManager levelUpManager;
 	private GemstoneComboManager gemstoneManager;
+	private PowderMiningManager powderManager;
+	private GemstonePowderManager gemstonePowderManager;
+	/** Reads the Gemstone Powder reward lines of Crystal Hollows treasure chests from chat. */
+	private final TreasureChestParser treasureChestParser = new TreasureChestParser();
+	/** Detects the SkyBlock level up message, sent as one multi-line message or as separate lines. */
+	private final LevelUpChatDetector levelUpDetector = new LevelUpChatDetector();
+	/** Powder bonuses detected automatically from chat, tab list and opened menus. */
+	private final PowderBoostTracker powderBoostTracker = new PowderBoostTracker();
+	/** Ticks until the next scan of an open HOTM or Accessory Bag menu. */
+	private int powderMenuScanTicks;
 	private SkyblockItemRepository items;
 	private PriceRepository prices;
 	/** Ticks until the next scan of the tab list entries for the SkyBlock "Area:" line. */
@@ -87,11 +128,58 @@ public final class RaccoonModClient implements ClientModInitializer {
 	private boolean openHudEditRequested;
 	/** Random source for the Test Animation item picker. */
 	private final Random testRandom = new Random();
+	/** Random offset of the Gemstone Powder splash around the opened chest. */
+	private final Random chestAnchorRandom = new Random();
+	/** Last block the player right-clicked (the opened treasure chest) and when. */
+	private BlockPos lastUsedBlockPos;
+	private long lastUsedBlockNanos;
+	/** How long a right-clicked block is remembered as the opened treasure chest. */
+	private static final long CHEST_ANCHOR_NANOS = 60_000_000_000L;
+	/** Search radius (blocks) for the opened chest when no right-click was captured. */
+	private static final int CHEST_SEARCH_RADIUS = 8;
+	/** Reused position for the nearby chest search. */
+	private final BlockPos.MutableBlockPos chestSearchPos = new BlockPos.MutableBlockPos();
 	/** Gemstone blocks the player aimed at while holding attack, watched for disappearing. */
 	private final Map<BlockPos, GemstoneWatch> gemstoneWatches = new LinkedHashMap<>();
+	/** Mithril blocks near the mined block, watched for disappearing (including Mining Spread). */
+	private final Map<BlockPos, MithrilWatch> mithrilWatches = new LinkedHashMap<>();
+	/** Reused position for the Mithril cube scan, to avoid thousands of short-lived BlockPos. */
+	private final BlockPos.MutableBlockPos mithrilScanPos = new BlockPos.MutableBlockPos();
+	/** Center of the last scanned Mithril cube and when it was scanned. */
+	private BlockPos lastMithrilCenter;
+	private long lastMithrilScanNanos;
+	/** Last held item whose drill bonuses were read, to skip re-parsing the same item every tick. */
+	private ItemStack lastHeldStack;
+	/** Armor slots checked for the Dimensional reforge (boots, leggings, chestplate, helmet). */
+	private static final EquipmentSlot[] ARMOR_SLOTS = {
+			EquipmentSlot.FEET, EquipmentSlot.LEGS, EquipmentSlot.CHEST, EquipmentSlot.HEAD
+	};
+	/** Last armor stacks whose Dimensional reforge was read, to skip re-parsing unchanged armor. */
+	private final ItemStack[] lastArmorStacks = new ItemStack[ARMOR_SLOTS.length];
+	private boolean armorScanned;
 
 	/** A gemstone block being mined: its block type and when the player last aimed at it. */
-	private record GemstoneWatch(Block block, long seenNanos) {
+	private static final class GemstoneWatch {
+		private final Block block;
+		private long seenNanos;
+
+		private GemstoneWatch(Block block, long seenNanos) {
+			this.block = block;
+			this.seenNanos = seenNanos;
+		}
+	}
+
+	/** A Mithril block near the mined block: its block, its Mithril type and when it was last seen. */
+	private static final class MithrilWatch {
+		private final Block block;
+		private final MithrilBlock type;
+		private long seenNanos;
+
+		private MithrilWatch(Block block, MithrilBlock type, long seenNanos) {
+			this.block = block;
+			this.type = type;
+			this.seenNanos = seenNanos;
+		}
 	}
 
 	@Override
@@ -110,8 +198,22 @@ public final class RaccoonModClient implements ClientModInitializer {
 		this.manager = new DropAnimationManager(() -> this.config);
 		this.levelUpManager = new LevelUpAnimationManager(() -> this.config);
 		this.gemstoneManager = new GemstoneComboManager(() -> this.config);
+		this.powderManager = new PowderMiningManager(() -> this.config, this.powderBoostTracker::snapshot);
+		this.gemstonePowderManager = new GemstonePowderManager(() -> this.config, this.powderBoostTracker::snapshot);
 
 		ClientReceiveMessageEvents.GAME.register(this::onGameMessage);
+		UseBlockCallback.EVENT.register((player, world, hand, hitResult) -> {
+			if (player == null || world == null || hitResult == null || !world.isClientSide()) {
+				return InteractionResult.PASS;
+			}
+			BlockPos pos = hitResult.getBlockPos();
+			if (pos != null) {
+				// Treasure chests are opened with a right-click: remember the block for the reward splash.
+				this.lastUsedBlockPos = pos.immutable();
+				this.lastUsedBlockNanos = System.nanoTime();
+			}
+			return InteractionResult.PASS;
+		});
 		ClientSendMessageEvents.CHAT.register(this::onChatSent);
 		ClientTickEvents.END_CLIENT_TICK.register(this::onEndTick);
 		HudElementRegistry.attachElementAfter(
@@ -126,6 +228,14 @@ public final class RaccoonModClient implements ClientModInitializer {
 				Identifier.fromNamespaceAndPath(MOD_ID, "level_up_animation"),
 				Identifier.fromNamespaceAndPath(MOD_ID, "gemstone_combo"),
 				new GemstoneComboHudRenderer(this.gemstoneManager));
+		HudElementRegistry.attachElementAfter(
+				Identifier.fromNamespaceAndPath(MOD_ID, "gemstone_combo"),
+				Identifier.fromNamespaceAndPath(MOD_ID, "powder_mining"),
+				new PowderMiningHudRenderer(this.powderManager));
+		HudElementRegistry.attachElementAfter(
+				Identifier.fromNamespaceAndPath(MOD_ID, "powder_mining"),
+				Identifier.fromNamespaceAndPath(MOD_ID, "gemstone_powder"),
+				new GemstonePowderHudRenderer(this.gemstonePowderManager));
 
 		RaccoonCommands.register(this);
 	}
@@ -136,6 +246,20 @@ public final class RaccoonModClient implements ClientModInitializer {
 		if (client.player == null || client.level == null) {
 			this.gemstoneWatches.clear();
 			this.gemstoneManager.clear();
+			this.mithrilWatches.clear();
+			this.lastMithrilCenter = null;
+			this.lastHeldStack = null;
+			this.armorScanned = false;
+			for (int i = 0; i < this.lastArmorStacks.length; i++) {
+				this.lastArmorStacks[i] = null;
+			}
+			this.powderManager.clear();
+			this.treasureChestParser.reset();
+			this.levelUpDetector.reset();
+			this.gemstonePowderManager.clear();
+			this.lastUsedBlockPos = null;
+			this.lastUsedBlockNanos = 0L;
+			this.powderBoostTracker.reset();
 		} else {
 			if (this.gemstoneAreaScanTicks <= 0) {
 				this.gemstoneAreaScanTicks = 5;
@@ -144,6 +268,16 @@ public final class RaccoonModClient implements ClientModInitializer {
 			this.gemstoneAreaScanTicks--;
 			this.trackGemstoneMining(client);
 			this.gemstoneManager.tick();
+			this.updateHeldDrill(client);
+			this.updateDimensionalArmor(client);
+			this.trackMithrilMining(client);
+			this.powderManager.tick();
+			this.gemstonePowderManager.tick();
+			if (this.powderMenuScanTicks <= 0) {
+				this.powderMenuScanTicks = 10;
+				this.scanPowderMenu(client);
+			}
+			this.powderMenuScanTicks--;
 		}
 		if (this.openHudEditRequested) {
 			this.openHudEditRequested = false;
@@ -259,6 +393,62 @@ public final class RaccoonModClient implements ClientModInitializer {
 		}
 	}
 
+	/**
+	 * World position of the opened treasure chest. Uses the block the player just right-clicked;
+	 * when no click was captured, falls back to the chest block the player is looking at or the
+	 * closest chest block around the player so the splash always stays on the chest.
+	 */
+	private Vec3 recentChestAnchor() {
+		BlockPos pos = this.lastUsedBlockPos;
+		if (pos == null || System.nanoTime() - this.lastUsedBlockNanos > CHEST_ANCHOR_NANOS) {
+			pos = this.findNearbyChest();
+		}
+		if (pos == null) {
+			LOGGER.info("[raccoonmod] Gemstone Powder splash: no chest block found, using the screen position.");
+			return null;
+		}
+		return Vec3.atCenterOf(pos).add(
+				(this.chestAnchorRandom.nextDouble() - 0.5) * 0.4,
+				0.2,
+				(this.chestAnchorRandom.nextDouble() - 0.5) * 0.4);
+	}
+
+	/** Chest block the player is looking at, or the closest chest block around the player, or {@code null}. */
+	private BlockPos findNearbyChest() {
+		Minecraft minecraft = Minecraft.getInstance();
+		if (minecraft.player == null || minecraft.level == null) {
+			return null;
+		}
+		if (minecraft.hitResult instanceof BlockHitResult hit && hit.getType() == HitResult.Type.BLOCK) {
+			BlockPos hitPos = hit.getBlockPos();
+			if (minecraft.level.getBlockState(hitPos).getBlock() instanceof ChestBlock) {
+				return hitPos.immutable();
+			}
+		}
+		BlockPos origin = minecraft.player.blockPosition();
+		BlockPos best = null;
+		double bestDistance = Double.MAX_VALUE;
+		int ox = origin.getX();
+		int oy = origin.getY();
+		int oz = origin.getZ();
+		for (int dx = -CHEST_SEARCH_RADIUS; dx <= CHEST_SEARCH_RADIUS; dx++) {
+			for (int dy = -CHEST_SEARCH_RADIUS; dy <= CHEST_SEARCH_RADIUS; dy++) {
+				for (int dz = -CHEST_SEARCH_RADIUS; dz <= CHEST_SEARCH_RADIUS; dz++) {
+					BlockPos pos = this.chestSearchPos.set(ox + dx, oy + dy, oz + dz);
+					if (!(minecraft.level.getBlockState(pos).getBlock() instanceof ChestBlock)) {
+						continue;
+					}
+					double distance = pos.distSqr(origin);
+					if (distance < bestDistance) {
+						bestDistance = distance;
+						best = pos.immutable();
+					}
+				}
+			}
+		}
+		return best;
+	}
+
 	private void onGameMessage(Component message, boolean overlay) {
 		if (overlay || message == null) {
 			return;
@@ -271,12 +461,18 @@ public final class RaccoonModClient implements ClientModInitializer {
 		if (plain.isEmpty()) {
 			return;
 		}
+		this.powderBoostTracker.onChatMessage(plain);
+		OptionalLong chestPowder = this.treasureChestParser.onMessage(plain);
+		if (chestPowder.isPresent()) {
+			this.gemstonePowderManager.onChestPowder(chestPowder.getAsLong(), this.recentChestAnchor());
+			return;
+		}
 		OptionalInt pristine = PristineParser.parse(plain);
 		if (pristine.isPresent()) {
 			this.gemstoneManager.onPristine(pristine.getAsInt());
 			return;
 		}
-		LevelUpEvent levelUp = LevelUpParser.parse(plain);
+		LevelUpEvent levelUp = this.levelUpDetector.onMessage(plain);
 		if (levelUp != null) {
 			this.levelUpManager.trigger(levelUp.level());
 			return;
@@ -302,9 +498,118 @@ public final class RaccoonModClient implements ClientModInitializer {
 		if (connection == null) {
 			return;
 		}
-		if (scanArea(connection.getListedOnlinePlayers()) || scanArea(connection.getOnlinePlayers())) {
+		if (!scanArea(connection.getListedOnlinePlayers())) {
+			scanArea(connection.getOnlinePlayers());
+		}
+		this.scanPowderTab(connection);
+	}
+
+	/** Reads the SkyBlock tab list widgets: active pet, mining event and active effects. */
+	private void scanPowderTab(ClientPacketListener connection) {
+		List<String> lines = new ArrayList<>();
+		PowderTabParser.ActivePet pet = scanPowderTabEntries(connection.getListedOnlinePlayers(), lines);
+		if (pet == null) {
+			pet = scanPowderTabEntries(connection.getOnlinePlayers(), lines);
+		}
+		Boolean doublePowder = PowderTabParser.parseMiningEvent(lines);
+		Boolean powderPie = PowderTabParser.parsePowderPie(lines);
+		this.powderBoostTracker.onTabScan(new PowderTabParser.TabScan(doublePowder, powderPie, pet));
+	}
+
+	/** Adds the display names of the entries to {@code lines} and returns the first pet widget found. */
+	private static PowderTabParser.ActivePet scanPowderTabEntries(Collection<PlayerInfo> entries,
+			List<String> lines) {
+		PowderTabParser.ActivePet pet = null;
+		for (PlayerInfo info : entries) {
+			Component displayName = info.getTabListDisplayName();
+			if (displayName == null) {
+				continue;
+			}
+			String text = displayName.getString();
+			if (text.isEmpty()) {
+				continue;
+			}
+			lines.add(text);
+			if (pet != null) {
+				continue;
+			}
+			PowderTabParser.PetLine petLine = PowderTabParser.parsePetLine(text);
+			if (petLine != null) {
+				Integer styleColor = styleColorAt(displayName, petLine.nameStartIndex());
+				int rgb = PowderTabParser.resolvePetColor(text, petLine, styleColor);
+				pet = new PowderTabParser.ActivePet(petLine.petName(), petLine.level(), rgb);
+			}
+		}
+		return pet;
+	}
+
+	/** Color of the component style at the given plain text index, or {@code null}. */
+	private static Integer styleColorAt(Component text, int index) {
+		int pos = 0;
+		for (Component part : text.toFlatList(Style.EMPTY)) {
+			String string = part.getString();
+			int end = pos + string.length();
+			if (index >= pos && index < end) {
+				if (part.getStyle().getColor() == null) {
+					return null;
+				}
+				return part.getStyle().getColor().getValue();
+			}
+			pos = end;
+		}
+		return null;
+	}
+
+	/** Reads an open Heart of the Mountain menu or Accessory Bag to update the Powder bonuses. */
+	private void scanPowderMenu(Minecraft client) {
+		if (!(client.gui.screen() instanceof AbstractContainerScreen<?> containerScreen)) {
 			return;
 		}
+		String title = GemstoneAreas.stripFormatting(containerScreen.getTitle().getString()).trim().toLowerCase(Locale.ROOT);
+		boolean hotm = title.contains("heart of the mountain");
+		boolean accessoryBag = title.contains("accessory bag");
+		if (!hotm && !accessoryBag) {
+			return;
+		}
+		// Only the menu's own slots, not the player's inventory shown below them.
+		List<ItemStack> stacks = new ArrayList<>();
+		List<Slot> slots = containerScreen.getMenu().slots;
+		int containerSlots = Math.max(0, slots.size() - 36);
+		for (int i = 0; i < containerSlots; i++) {
+			ItemStack stack = slots.get(i).getItem();
+			if (stack != null && !stack.isEmpty()) {
+				stacks.add(stack);
+			}
+		}
+		if (hotm) {
+			List<HotmMenuParser.Item> items = new ArrayList<>();
+			for (ItemStack stack : stacks) {
+				items.add(new HotmMenuParser.Item(stack.getHoverName().getString(), loreLines(stack)));
+			}
+			this.powderBoostTracker.onHotmScan(HotmMenuParser.parse(items));
+		} else {
+			List<String> names = new ArrayList<>();
+			for (ItemStack stack : stacks) {
+				// Missing accessories are shown as gray dye placeholders in the bag; skip them.
+				if (stack.getItem() == Items.DYE.gray()) {
+					continue;
+				}
+				names.add(stack.getHoverName().getString());
+			}
+			this.powderBoostTracker.onAccessoryBagScan(AccessoryBagParser.parse(names));
+		}
+	}
+
+	/** Lore lines of an item stack. */
+	private static List<String> loreLines(ItemStack stack) {
+		List<String> lines = new ArrayList<>();
+		ItemLore lore = stack.get(DataComponents.LORE);
+		if (lore != null) {
+			for (Component line : lore.lines()) {
+				lines.add(line.getString());
+			}
+		}
+		return lines;
 	}
 
 	/** Looks for a tab list entry whose display name has the SkyBlock "Area:" line. */
@@ -315,7 +620,7 @@ public final class RaccoonModClient implements ClientModInitializer {
 				continue;
 			}
 			String text = displayName.getString();
-			if (!text.toLowerCase(Locale.ROOT).contains("area:")) {
+			if (!GemstoneAreas.containsIgnoreCase(text, "area:")) {
 				continue;
 			}
 			String area = GemstoneAreas.parseArea(text);
@@ -345,24 +650,168 @@ public final class RaccoonModClient implements ClientModInitializer {
 			Map.Entry<BlockPos, GemstoneWatch> entry = it.next();
 			BlockPos pos = entry.getKey();
 			GemstoneWatch watch = entry.getValue();
-			if (client.level.getBlockState(pos).getBlock() != watch.block()) {
+			if (client.level.getBlockState(pos).getBlock() != watch.block) {
 				it.remove();
-				this.gemstoneManager.onBlockBroken(watch.block().defaultBlockState(), pos);
-			} else if (now - watch.seenNanos() > GEMSTONE_WATCH_NANOS) {
+				this.gemstoneManager.onBlockBroken(watch.block.defaultBlockState(), pos);
+			} else if (now - watch.seenNanos > GEMSTONE_WATCH_NANOS) {
 				it.remove();
 			}
 		}
 		if (client.options.keyAttack.isDown() && client.hitResult instanceof BlockHitResult hit
 				&& hit.getType() == HitResult.Type.BLOCK) {
-			BlockPos pos = hit.getBlockPos().immutable();
+			BlockPos pos = hit.getBlockPos();
 			BlockState state = client.level.getBlockState(pos);
 			if (GemstoneComboManager.isGemstoneBlock(state)) {
-				if (this.gemstoneWatches.size() >= MAX_GEMSTONE_WATCHES && !this.gemstoneWatches.containsKey(pos)) {
-					Iterator<BlockPos> oldest = this.gemstoneWatches.keySet().iterator();
-					oldest.next();
-					oldest.remove();
+				GemstoneWatch existing = this.gemstoneWatches.get(pos);
+				if (existing != null) {
+					existing.seenNanos = now;
+				} else {
+					if (this.gemstoneWatches.size() >= MAX_GEMSTONE_WATCHES) {
+						Iterator<BlockPos> oldest = this.gemstoneWatches.keySet().iterator();
+						oldest.next();
+						oldest.remove();
+					}
+					this.gemstoneWatches.put(pos.immutable(), new GemstoneWatch(state.getBlock(), now));
 				}
-				this.gemstoneWatches.put(pos, new GemstoneWatch(state.getBlock(), now));
+			}
+		}
+	}
+
+	/**
+	 * Reads the Mithril Powder bonuses of the held item (Mithril Drill and its Goblin Omelette)
+	 * from its display name and lore.
+	 */
+	private void updateHeldDrill(Minecraft client) {
+		ItemStack stack = client.player.getMainHandItem();
+		if (stack == this.lastHeldStack) {
+			return;
+		}
+		this.lastHeldStack = stack;
+		if (stack == null || stack.isEmpty()) {
+			this.powderManager.setHeldDrill(HeldDrill.NONE);
+			this.gemstonePowderManager.setHeldDrill(HeldGemstoneDrill.NONE);
+			return;
+		}
+		List<String> loreLines = loreLines(stack);
+		String name = stack.getHoverName().getString();
+		HeldDrill drill = HeldDrillParser.parse(name, loreLines);
+		if (!drill.equals(this.powderManager.heldDrill())) {
+			LOGGER.info("[raccoonmod] Held drill powder bonus: {}", drill.summary());
+			this.powderManager.setHeldDrill(drill);
+		}
+		HeldGemstoneDrill gemstoneDrill = HeldDrillParser.parseGemstone(name, loreLines);
+		if (!gemstoneDrill.equals(this.gemstonePowderManager.heldDrill())) {
+			LOGGER.info("[raccoonmod] Held gemstone drill powder bonus: {}", gemstoneDrill.summary());
+			this.gemstonePowderManager.setHeldDrill(gemstoneDrill);
+		}
+	}
+
+	/**
+	 * Counts the worn armor pieces with the Dimensional reforge (Titanium Tesseract reforge stone).
+	 * Each piece gives +10 Mithril Powder per Titanium mined. The armor is only read again when one
+	 * of the four armor stacks changes.
+	 */
+	private void updateDimensionalArmor(Minecraft client) {
+		boolean changed = !this.armorScanned;
+		if (!changed) {
+			for (int i = 0; i < ARMOR_SLOTS.length; i++) {
+				if (client.player.getItemBySlot(ARMOR_SLOTS[i]) != this.lastArmorStacks[i]) {
+					changed = true;
+					break;
+				}
+			}
+		}
+		if (!changed) {
+			return;
+		}
+		this.armorScanned = true;
+		int pieces = 0;
+		for (int i = 0; i < ARMOR_SLOTS.length; i++) {
+			ItemStack stack = client.player.getItemBySlot(ARMOR_SLOTS[i]);
+			this.lastArmorStacks[i] = stack;
+			if (stack == null || stack.isEmpty()) {
+				continue;
+			}
+			if (DimensionalArmorParser.isDimensional(stack.getHoverName().getString(), loreLines(stack))) {
+				pieces++;
+			}
+		}
+		if (pieces != this.powderManager.dimensionalArmorPieces()) {
+			LOGGER.info("[raccoonmod] Dimensional armor pieces: {}", pieces);
+			this.powderManager.setDimensionalArmorPieces(pieces);
+		}
+	}
+
+	/**
+	 * Detects mined Mithril blocks and Titanium Ore, including the extra blocks broken by Mining
+	 * Spread. While the player holds attack on a Mithril or Titanium block, every Mithril and
+	 * Titanium block around it (a cube of radius {@link #MITHRIL_SCAN_RADIUS}) is watched; when one
+	 * disappears, it counts as mined and pops its own Mithril Powder splash.
+	 */
+	private void trackMithrilMining(Minecraft client) {
+		if (this.config == null || !this.config.powderMiningSplash
+				|| !GemstoneAreas.isDwarvenMines(this.gemstoneManager.area())) {
+			this.mithrilWatches.clear();
+			this.lastMithrilCenter = null;
+			return;
+		}
+		long now = System.nanoTime();
+		Iterator<Map.Entry<BlockPos, MithrilWatch>> it = this.mithrilWatches.entrySet().iterator();
+		while (it.hasNext()) {
+			Map.Entry<BlockPos, MithrilWatch> entry = it.next();
+			BlockPos pos = entry.getKey();
+			MithrilWatch watch = entry.getValue();
+			if (client.level.getBlockState(pos).getBlock() != watch.block) {
+				it.remove();
+				this.powderManager.onBlockBroken(watch.type, pos);
+			} else if (now - watch.seenNanos > MITHRIL_WATCH_NANOS) {
+				it.remove();
+			}
+		}
+		if (!client.options.keyAttack.isDown() || !(client.hitResult instanceof BlockHitResult hit)
+				|| hit.getType() != HitResult.Type.BLOCK) {
+			this.lastMithrilCenter = null;
+			return;
+		}
+		BlockPos center = hit.getBlockPos();
+		if (PowderMiningManager.powderBlock(client.level.getBlockState(center)) == null) {
+			this.lastMithrilCenter = null;
+			return;
+		}
+		// The cube around the mined block only changes when that block changes: scan it on a new
+		// center, at most once per second to refresh the watched blocks, and again right away
+		// when the aimed block (for example a Mithril block turned into Titanium) is not watched.
+		// This avoids 1331 block lookups and thousands of temporary BlockPos every tick while mining.
+		if (center.equals(this.lastMithrilCenter) && now - this.lastMithrilScanNanos < MITHRIL_RESCAN_NANOS
+				&& this.mithrilWatches.containsKey(center)) {
+			return;
+		}
+		this.lastMithrilCenter = center.immutable();
+		this.lastMithrilScanNanos = now;
+		int cx = center.getX();
+		int cy = center.getY();
+		int cz = center.getZ();
+		for (int dx = -MITHRIL_SCAN_RADIUS; dx <= MITHRIL_SCAN_RADIUS; dx++) {
+			for (int dy = -MITHRIL_SCAN_RADIUS; dy <= MITHRIL_SCAN_RADIUS; dy++) {
+				for (int dz = -MITHRIL_SCAN_RADIUS; dz <= MITHRIL_SCAN_RADIUS; dz++) {
+					BlockPos pos = this.mithrilScanPos.set(cx + dx, cy + dy, cz + dz);
+					BlockState state = client.level.getBlockState(pos);
+					MithrilBlock type = PowderMiningManager.powderBlock(state);
+					if (type == null) {
+						continue;
+					}
+					MithrilWatch existing = this.mithrilWatches.get(pos);
+					if (existing != null) {
+						existing.seenNanos = now;
+					} else {
+						if (this.mithrilWatches.size() >= MAX_MITHRIL_WATCHES) {
+							Iterator<BlockPos> oldest = this.mithrilWatches.keySet().iterator();
+							oldest.next();
+							oldest.remove();
+						}
+						this.mithrilWatches.put(pos.immutable(), new MithrilWatch(state.getBlock(), type, now));
+					}
+				}
 			}
 		}
 	}
@@ -381,6 +830,18 @@ public final class RaccoonModClient implements ClientModInitializer {
 
 	GemstoneComboManager gemstoneManager() {
 		return this.gemstoneManager;
+	}
+
+	PowderMiningManager powderManager() {
+		return this.powderManager;
+	}
+
+	GemstonePowderManager gemstonePowderManager() {
+		return this.gemstonePowderManager;
+	}
+
+	PowderBoostTracker powderBoosts() {
+		return this.powderBoostTracker;
 	}
 
 	RaccoonConfig config() {

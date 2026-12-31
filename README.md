@@ -28,7 +28,7 @@ striped tail) rendered as 2x sprites with smoothing (`blur`), then animated in t
 ## Installation
 
 1. Build the mod: `.\gradlew.bat build` (with a JDK 25 in `JAVA_HOME`).
-2. Copy `build/libs/sky-raccoon-0.0.3.jar` into the `mods` folder of your Fabric 26.3 instance with
+2. Copy `build/libs/sky-raccoon-0.0.4.jar` into the `mods` folder of your Fabric 26.3 instance with
    **Fabric API** installed.
 3. Launch the game: the config is created on first launch in `config/raccoonmod.json`.
 
@@ -39,9 +39,11 @@ The only command is the client-side `/raccoonsmod` (also accepted as `/raccoonmo
 a **Categories** list on the left with an expand arrow, and a bordered settings panel on the right that
 starts with a *Choose a subcategory* placeholder until a submenu is opened. Only one main category
 stays open at a time: opening a category (**About**, **Chat**, **Fun**, **Mining**,
-**Miscellaneous**, **Test**) closes the other ones. Clicking **Chat**, **Fun** or **Miscellaneous**
-opens its page and also unfolds its subcategories (**Prefix**, **Gemstone Combo**, **Drop
-Animations**). An **Edit GUI** entry under **About** opens the HUD position editor (same as
+**Miscellaneous**, **Test**) closes the other ones. Clicking **Chat**, **Fun**, **Mining** or
+**Miscellaneous** opens its page and also unfolds its subcategories (**Prefix**, **Gemstone Combo**,
+**Powder Mining**, **Drop Animations**). The **Mining** subcategory **Powder Mining** holds the
+Mithril Powder and Gemstone Powder splash switches. Powder boosts are detected automatically.
+An **Edit GUI** entry under **About** opens the HUD position editor (same as
 `/rm edit`). All drop animation settings live inside **Miscellaneous > Drop Animations**. The
 **Chat** category opens directly on its **Emojis** switch (`ON` / `OFF`); the **Prefix** subcategory
 holds the chat badge settings. The `X` button in the title bar or `Esc` closes the whole screen.
@@ -66,6 +68,58 @@ holds the chat badge settings. The `X` button in the title bar or `Esc` closes t
 
 Every change is written to `config/raccoonmod.json`.
 
+## Powder Mining (Mithril Powder splash)
+
+The **Mining > Powder Mining** subcategory has the **Mithril Powder Splash** switch (`ON` / `OFF`).
+When on, each mined Mithril block pops a "+X ᠅" splash (the powder icon is the SkyBlock `᠅`
+symbol), including every extra block
+broken by **Mining Spread** (all Mithril blocks around the mined block are watched). The splash
+color shows the base amount of the block: `#294F73` for 1 powder (Cyan Hardened Clay, Gray Wool),
+`#29736E` for 2 (Prismarine, Prismarine Bricks, Dark Prismarine) and `#297349` for 5 (Light Blue
+Wool). The amount is computed from the [Mithril Powder wiki](https://hypixelskyblock.minecraft.wiki/w/Mithril_Powder):
+flat bonuses are added to the base amount (Core of the Mountain IV +1, Fallen Star +2), all
+percentage bonuses are added together, the 2x Powder event doubles the result and the final amount
+is rounded down. There are no boost values to type: everything is detected automatically. The held
+Mithril Drill (SX-R226 +20%, SX-R326 +40%) and its Goblin Omelette (Spicy +20%, Blue Cheese +1%
+Powder Buff) are read from the item name and lore. Powder Buff, Core of the Mountain (level 4+ gives
++1 per block) and Sky Mall are read when the Heart of the Mountain menu (`/hotm`) is opened. The
+Powder accessory (One, Few, Many, People) is read when the Accessory Bag is opened. The active pet
+(tab list `Pet` widget), Powder Pie (tab list `Active Effects`), the 2x Powder event (tab list or
+chat) and the Sky Mall daily buff (chat or `/hotm`) are tracked live. Boosts that the client cannot
+read (Stellar and Royal reforges, Atomized attributes, Mist weather, Powder Hoarder, Fallen Star)
+are not applied.
+
+Titanium Ore (which appears as a Polished Diorite block in the Dwarven Mines) also pops a "+X ᠅"
+splash (color `#7F9BB0`) when the player wears armor reforged to **Dimensional** (Titanium
+Tesseract reforge stone). Per the [wiki](https://hypixelskyblock.minecraft.wiki/w/Mithril_Powder),
+each worn Dimensional armor piece gives +10 Mithril Powder per Titanium mined, up to +40 with
+4 pieces. Without a Dimensional piece Titanium gives no Mithril Powder, so no splash shows. The
+helmet, chestplate, leggings and boots are read from their item name (`Dimensional ...`) or their
+`Dimensional Bonus` lore line, and are only re-read when an armor piece changes. The Dimensional
+bonus is affected by Powder Buff (and its Blue Cheese +1%), the held drill bonus, the Powder
+accessory, Powder Pie and the 2x Powder event; the other Mithril Powder bonuses do not apply to it.
+
+The Mithril Powder splash only shows in the **Dwarven Mines** (the area is read from the `Area:`
+line of the tab list); mining Mithril blocks in the Crystal Hollows shows no splash.
+
+## Gemstone Powder (Crystal Hollows treasure chests)
+
+The **Gemstone Powder Splash** switch (`ON` / `OFF`) is in the same **Mining > Powder Mining** page
+as the Mithril Powder one. When on, each Crystal Hollows treasure chest (dug chest with `CHEST LOCKPICKED` or structure chest
+with `LOOT CHEST COLLECTED`) that gives Gemstone Powder shows a pink `+X ᠅` (powder icon) splash
+anchored at the opened chest block, like the Mithril Powder splash. The amount comes from the chest reward line `Gemstone Powder xN` in chat
+(the base amount shown by Hypixel) with the player's bonuses applied. Per the [Gemstone Powder
+wiki](https://hypixelskyblock.minecraft.wiki/w/Gemstone_Powder), only the Powder accessory (Few +5%,
+Many +7.5%, People +10%; Powder of One does not give Gemstone Powder), gemstone drills (Ruby Drill
+TX-15 +5%, Gemstone Drill LT-522 +10%, Topaz Drill KGR-12 +15%, Jasper Drill X +20%) and their
+Spicy (+20%) or Blue Cheese (+1% Powder Buff) Goblin Omelette, Powder Buff (+0% to +50%), the
+legendary Scatha Pet (+0% to +20%) and the 2x Powder event apply to treasure chests. Like the
+Mithril Powder ones, these boosts are detected automatically: held gemstone drill and omelette from
+the item lore, Powder Buff from `/hotm`, the Powder accessory from the Accessory Bag, the legendary
+Scatha Pet from the tab list `Pet` widget, and the 2x Powder event from the tab list or chat. All
+percentage bonuses are added together, the 2x Powder event doubles the result and the final amount
+is rounded down. Mining gemstone blocks gives no splash.
+
 ## Chat emojis
 
 The **Chat** category opens directly on the **Emojis** switch (`ON` by default). The **Prefix**
@@ -81,14 +135,14 @@ subcategory keeps the chat badge settings. With emojis enabled:
   chat bar also lists the emoji names, like vanilla player-name completion.
 - Hover a chat badge (Prefix settings) or an emoji in the open chat screen: a small tooltip with the
   raccoon emoji and **Sky Raccoon** appears, so players see where the feature comes from.
-- Click the smile emoji button on either side of the chat bar to
-  open the emoji picker above the chat bar: the left button opens it on the left, the right button
-  opens it aligned on the right. The icons below the search field are category tabs, like
+- Click the smile emoji button right of the chat bar to open the emoji picker above the chat bar,
+  aligned on the right. The icons below the search field are category tabs, like
   on a phone or Discord. The first tab, **Frequently Used** (star icon), shows the emojis sent most
   often in chat, sorted by use count; the other tabs are **Smileys & Emotion**, **People & Body**,
   **Animals & Nature**, **Food & Drink**, **Travel & Places**, **Activities**, **Objects**,
   **Symbols** and **Flags**. The picker opens on Frequently Used when it has emojis, otherwise on
-  Smileys & Emotion. Click a tab to show only that tab (hover it to see its name). Type in the search
+  Smileys & Emotion. Click a tab to show only that tab (hover it to see its name); hover an emoji to
+  see its `:name:` token. Type in the search
   field to filter the whole catalog by name, scroll with the mouse wheel (Shift for a full page),
   and click an emoji to insert its `:name:` token at the cursor of your message. `Enter` inserts the
   first match; `Esc`, the button or a click outside closes the picker.

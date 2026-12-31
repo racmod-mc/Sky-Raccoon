@@ -14,6 +14,8 @@ import net.minecraft.network.chat.Style;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.FormattedCharSink;
 import java.util.Locale;
+import java.util.Map;
+import java.util.WeakHashMap;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -50,6 +52,8 @@ public abstract class ChatPrefixRenderMixin {
 	private int val$messageHeight;
 	@Shadow
 	private boolean hoveredOverCurrentMessage;
+	/** Prefix parsing of each chat line, cached by line instance so it is not redone every frame. */
+	private static final Map<GuiMessage.Line, CachedPrefix> PREFIX_CACHE = new WeakHashMap<>();
 
 	@Inject(method = "accept", at = @At("HEAD"), cancellable = true)
 	private void raccoonmod$renderChatPrefixBadge(GuiMessage.Line line, int lineIndex, float alpha, CallbackInfo ci) {
@@ -60,7 +64,8 @@ public abstract class ChatPrefixRenderMixin {
 		if (config == null) {
 			return;
 		}
-		ChatPrefixes.Match match = ChatPrefixes.match(plainStart(line.content(), 16));
+		CachedPrefix cached = prefixFor(line);
+		ChatPrefixes.Match match = cached.match;
 		if (match == null || !ChatPrefixes.isEnabled(config, match.kind())) {
 			return;
 		}
@@ -73,9 +78,8 @@ public abstract class ChatPrefixRenderMixin {
 
 		int rgb = ChatPrefixes.color(config, match.kind());
 		int alphaByte = Math.round(Math.max(0.0F, Math.min(1.0F, opacity)) * 255.0F);
-		String label = match.label().toUpperCase(Locale.ROOT);
-		FormattedCharSequence labelSequence = FormattedCharSequence.forward(label,
-				Style.EMPTY.withColor(ChatPrefixes.textColor(config, match.kind())).withBold(true).withoutShadow());
+		String label = cached.labelUpper;
+		FormattedCharSequence labelSequence = cached.labelSequence(ChatPrefixes.textColor(config, match.kind()));
 		float labelScale = 0.8F;
 		int labelWidth = font.width(labelSequence);
 		int scaledWidth = Math.round(labelWidth * labelScale);
@@ -101,7 +105,7 @@ public abstract class ChatPrefixRenderMixin {
 		});
 
 		int textShift = badgeWidth + 3;
-		FormattedCharSequence rest = new SkipLeadingSequence(line.content(), match.prefix().length());
+		FormattedCharSequence rest = cached.rest;
 		graphics.updatePose(pose -> pose.translate(textShift, 0));
 		boolean hovered = graphics.handleMessage(textTop, opacity, rest);
 		graphics.updatePose(pose -> pose.translate(-textShift, 0));
@@ -139,6 +143,44 @@ public abstract class ChatPrefixRenderMixin {
 			if (width - 2 * inset > 0) {
 				graphics.fill(x + inset, y + row, x + width - inset, y + row + 1, color);
 			}
+		}
+	}
+
+	private static CachedPrefix prefixFor(GuiMessage.Line line) {
+		CachedPrefix cached = PREFIX_CACHE.get(line);
+		if (cached == null) {
+			cached = new CachedPrefix(line, ChatPrefixes.match(plainStart(line.content(), 16)));
+			PREFIX_CACHE.put(line, cached);
+		}
+		return cached;
+	}
+
+	/** Cached prefix data of one chat line: match, uppercase label, label sequence and text without the prefix. */
+	private static final class CachedPrefix {
+		private final ChatPrefixes.Match match;
+		private final String labelUpper;
+		private final FormattedCharSequence rest;
+		private FormattedCharSequence labelSequence;
+		private int labelSequenceColor;
+
+		private CachedPrefix(GuiMessage.Line line, ChatPrefixes.Match match) {
+			this.match = match;
+			if (match == null) {
+				this.labelUpper = null;
+				this.rest = null;
+			} else {
+				this.labelUpper = match.label().toUpperCase(Locale.ROOT);
+				this.rest = new SkipLeadingSequence(line.content(), match.prefix().length());
+			}
+		}
+
+		private FormattedCharSequence labelSequence(int textColor) {
+			if (this.labelSequence == null || this.labelSequenceColor != textColor) {
+				this.labelSequence = FormattedCharSequence.forward(this.labelUpper,
+						Style.EMPTY.withColor(textColor).withBold(true).withoutShadow());
+				this.labelSequenceColor = textColor;
+			}
+			return this.labelSequence;
 		}
 	}
 

@@ -31,6 +31,8 @@ public final class LevelUpHudRenderer implements HudElement {
 	/** Vertical center of the show as a fraction of the GUI height (upper part of the screen). */
 	private static final float CENTER_Y_FRACTION = 0.30F;
 	private static final int SPARKLE_COUNT = 12;
+	/** Reused random source of the seeded sparkles (render thread only). */
+	private static final Random EFFECT_RANDOM = new Random();
 
 	private final LevelUpAnimationManager manager;
 
@@ -120,7 +122,8 @@ public final class LevelUpHudRenderer implements HudElement {
 
 	private static void drawSparkles(GuiGraphicsExtractor g, Matrix3x2fStack pose, float areaH, float t,
 			float alphaBase, long seed, int accent) {
-		Random rnd = new Random(seed ^ 0x5A17C1E5L);
+		Random rnd = EFFECT_RANDOM;
+		rnd.setSeed(seed ^ 0x5A17C1E5L);
 		for (int i = 0; i < SPARKLE_COUNT; i++) {
 			float angle0 = rnd.nextFloat() * Mth.TWO_PI;
 			float dir = rnd.nextBoolean() ? 1.0F : -1.0F;

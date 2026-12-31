@@ -14,11 +14,11 @@ import net.minecraft.network.chat.Style;
 import java.util.List;
 
 /**
- * Client-side emoji picker of the chat screen. A small button on each side of the chat bar (showing
- * the smile emoji) opens a panel with a search field, a row of category tabs (like a phone or Discord
- * emoji keyboard) and a scrollable grid of the Sky Raccoon emojis. The left button opens the panel
- * on the left, the right button opens it aligned on the right. Clicking an emoji inserts its
- * {@code :name:} token at the cursor of the chat message.
+ * Client-side emoji picker of the chat screen. A small button right of the chat bar (showing the
+ * smile emoji) opens a panel aligned on the right, with a search field, a row of category tabs (like
+ * a phone or Discord emoji keyboard) and a scrollable grid of the Sky Raccoon emojis. Hovering an
+ * emoji shows its {@code :name:} token in a tooltip; clicking it inserts the token at the cursor of
+ * the chat message.
  *
  * <p>The first tab, {@link Category#FREQUENTLY_USED}, shows the emojis sent most often in chat
  * (from {@link EmojiUsage}); each other tab shows the emojis of one category, in catalog order.
@@ -27,14 +27,12 @@ import java.util.List;
  * and gives it the keyboard focus while the panel is open.</p>
  */
 public final class EmojiPicker {
-	/** Emoji button left of the chat bar. */
-	public static final int BUTTON_X = 4;
+	/** Emoji button right of the chat bar. */
+	public static final int BUTTON_MARGIN = 4;
 	public static final int BUTTON_WIDTH = 14;
 	public static final int BUTTON_HEIGHT = 12;
-	/** Left edge of the chat input once the emoji button is in front of it. */
-	public static final int INPUT_X = BUTTON_X + BUTTON_WIDTH + 2;
-	/** Space taken from the chat input on the right for the right emoji button and its gap. */
-	public static final int RIGHT_RESERVED = BUTTON_X + BUTTON_WIDTH + 2;
+	/** Space taken from the chat input on the right for the emoji button and its gap. */
+	public static final int RIGHT_RESERVED = BUTTON_MARGIN + BUTTON_WIDTH + 2;
 	public static final int COLUMNS = 9;
 	public static final int ROWS = 5;
 	public static final int CELL = 20;
@@ -140,33 +138,24 @@ public final class EmojiPicker {
 	}
 
 	/** X of the emoji button right of the chat bar. */
-	public static int rightButtonX(int screenWidth) {
-		return screenWidth - BUTTON_X - BUTTON_WIDTH;
-	}
-
-	/** Whether the mouse is on the emoji button left of the chat bar. */
-	public static boolean isOverButton(double mouseX, double mouseY, int screenHeight) {
-		int buttonY = screenHeight - 14;
-		return mouseX >= BUTTON_X && mouseX < BUTTON_X + BUTTON_WIDTH
-				&& mouseY >= buttonY && mouseY < buttonY + BUTTON_HEIGHT;
+	public static int buttonX(int screenWidth) {
+		return screenWidth - BUTTON_MARGIN - BUTTON_WIDTH;
 	}
 
 	/** Whether the mouse is on the emoji button right of the chat bar. */
-	public static boolean isOverRightButton(double mouseX, double mouseY, int screenWidth, int screenHeight) {
-		int buttonX = rightButtonX(screenWidth);
+	public static boolean isOverButton(double mouseX, double mouseY, int screenWidth, int screenHeight) {
+		int buttonX = buttonX(screenWidth);
 		int buttonY = screenHeight - 14;
 		return mouseX >= buttonX && mouseX < buttonX + BUTTON_WIDTH
 				&& mouseY >= buttonY && mouseY < buttonY + BUTTON_HEIGHT;
 	}
 
-	/**
-	 * Opens the panel above the chat bar, on the left or aligned on the right of the screen.
-	 */
-	public void open(int screenWidth, int screenHeight, boolean alignRight) {
+	/** Opens the panel above the chat bar, aligned on the right of the screen. */
+	public void open(int screenWidth, int screenHeight) {
 		this.open = true;
 		this.scrollRow = 0;
 		this.search.setWidth(WIDTH - PADDING * 2);
-		this.x = alignRight ? Math.max(BUTTON_X, screenWidth - BUTTON_X - WIDTH) : BUTTON_X;
+		this.x = Math.max(BUTTON_MARGIN, screenWidth - BUTTON_MARGIN - WIDTH);
 		this.y = Math.max(4, screenHeight - 14 - 4 - HEIGHT);
 		this.search.setX(this.x + PADDING);
 		this.search.setY(this.y + PADDING);
@@ -229,6 +218,9 @@ public final class EmojiPicker {
 		int gridY = this.y + GRID_TOP;
 		this.renderTabs(graphics, mouseX, mouseY);
 		int hovered = this.cellAt(mouseX, mouseY);
+		if (hovered >= 0) {
+			graphics.setTooltipForNextFrame(this.font, Component.literal(this.results.get(hovered).token()), mouseX, mouseY);
+		}
 		if (this.results.isEmpty()) {
 			boolean noUsage = this.category == Category.FREQUENTLY_USED && !this.isSearching();
 			Component empty = Component.literal(noUsage ? "No emojis used yet" : "No emoji found");

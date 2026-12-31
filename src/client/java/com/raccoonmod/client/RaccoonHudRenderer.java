@@ -105,6 +105,8 @@ public final class RaccoonHudRenderer implements HudElement {
 	private static final float TOP_MARGIN = 8.0F;
 	/** Local bounds used for the clip while the raccoon emerges from the can (in scene units). */
 	private static final int CLIP_EXTENT = 4096;
+	/** Reused random source of the seeded particle effects (render thread only). */
+	private static final Random EFFECT_RANDOM = new Random();
 
 	private final DropAnimationManager manager;
 
@@ -476,7 +478,8 @@ public final class RaccoonHudRenderer implements HudElement {
 	private static void drawOrbitingSparkles(GuiGraphicsExtractor g, Matrix3x2fStack pose, float itemX, float itemY,
 			float t, float alphaBase, float intensity, long seed, int accent) {
 		int count = 6 + Math.round(5.0F * intensity);
-		Random rnd = new Random(seed ^ 0x5A17C1E5L);
+		Random rnd = EFFECT_RANDOM;
+		rnd.setSeed(seed ^ 0x5A17C1E5L);
 		for (int i = 0; i < count; i++) {
 			float radius = 58.0F + rnd.nextFloat() * 52.0F;
 			float angle0 = rnd.nextFloat() * Mth.TWO_PI;
@@ -507,7 +510,8 @@ public final class RaccoonHudRenderer implements HudElement {
 			return;
 		}
 		int count = 10 + Math.round(12.0F * intensity);
-		Random rnd = new Random(seed ^ 0x0C0FFE77L);
+		Random rnd = EFFECT_RANDOM;
+		rnd.setSeed(seed ^ 0x0C0FFE77L);
 		int[] palette = { primary, accent, 0xFFF4E8, 0xFFE066, 0xFFFFFF };
 		for (int i = 0; i < count; i++) {
 			float delay = rnd.nextFloat() * 0.85F;
