@@ -46,6 +46,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.component.ItemLore;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
@@ -92,8 +93,14 @@ public final class RaccoonModClient implements ClientModInitializer {
 	private static final long MITHRIL_RESCAN_NANOS = 1_000_000_000L;
 	/** How long the block aimed at with attack held is remembered after the key is released (nanoseconds). */
 	private static final long AIM_MEMORY_NANOS = 300_000_000L;
-	/** How long after our own server-side break a nearby disappearing block counts as our Mining Spread (nanoseconds). */
-	private static final long SPREAD_AFTER_CONFIRM_NANOS = 150_000_000L;
+	/** Max time gap between our own break and a nearby disappearing block for Mining Spread (nanoseconds). */
+	private static final long SPREAD_WINDOW_NANOS = 300_000_000L;
+	/** Most blocks remembered as recently aimed at. */
+	private static final int MAX_RECENT_AIMED = 16;
+	/** Most own breaks remembered for the Mining Spread attribution. */
+	private static final int MAX_RECENT_OWN_BREAKS = 16;
+	/** Most watched blocks kept while waiting for a matching own break. */
+	private static final int MAX_PENDING_SPREAD = 64;
 
 	private Path configPath;
 	private RaccoonConfig config;
@@ -154,13 +161,12 @@ public final class RaccoonModClient implements ClientModInitializer {
 	private long lastMithrilScanNanos;
 	/** Powder blocks the client itself broke this tick, waiting for the end-of-tick splash. */
 	private final List<SelfBreak> selfBreaks = new ArrayList<>();
-	/** Position and time of the local player's last own break seen server-side. */
-	private BlockPos lastConfirmedBreakPos;
-	private long lastConfirmedBreakNanos;
-	/** Block the player was aiming at with attack held: position, Mithril type (or null) and when. */
-	private BlockPos lastAimedPos;
-	private MithrilBlock lastAimedType;
-	private long lastAimedNanos;
+	/** Blocks aimed at with attack held recently, checked for our own server-side break. */
+	private final Map<BlockPos, AimedBlock> recentAimed = new LinkedHashMap<>();
+	/** Our own breaks seen server-side recently, used to attribute Mining Spread blocks. */
+	private final List<OwnBreak> recentOwnBreaks = new ArrayList<>();
+	/** Watched blocks that turned mined, waiting for a matching own break (also from an earlier tick). */
+	private final Map<BlockPos, PendingSpread> pendingSpread = new LinkedHashMap<>();
 	/** Last held item whose drill bonuses were read, to skip re-parsing the same item every tick. */
 	private ItemStack lastHeldStack;
 	/** Armor slots checked for the Dimensional reforge (boots, leggings, chestplate, helmet). */
@@ -179,6 +185,39 @@ public final class RaccoonModClient implements ClientModInitializer {
 		private GemstoneWatch(Block block, long seenNanos) {
 			this.block = block;
 			this.seenNanos = seenNanos;
+		}
+	}
+
+	/** A block aimed at with attack held: its powder type (or null) and when it was last aimed at. */
+	private static final class AimedBlock {
+		private MithrilBlock type;
+		private long aimedNanos;
+
+		private AimedBlock(MithrilBlock type, long aimedNanos) {
+			this.type = type;
+			this.aimedNanos = aimedNanos;
+		}
+	}
+
+	/** One own break seen server-side: its position and when. */
+	private static final class OwnBreak {
+		private final BlockPos pos;
+		private final long breakNanos;
+
+		private OwnBreak(BlockPos pos, long breakNanos) {
+			this.pos = pos;
+			this.breakNanos = breakNanos;
+		}
+	}
+
+	/** A watched powder block that turned mined: its type and when it changed. */
+	private static final class PendingSpread {
+		private final MithrilBlock type;
+		private final long changedNanos;
+
+		private PendingSpread(MithrilBlock type, long changedNanos) {
+			this.type = type;
+			this.changedNanos = changedNanos;
 		}
 	}
 
@@ -275,10 +314,9 @@ public final class RaccoonModClient implements ClientModInitializer {
 			this.mithrilWatches.clear();
 			this.lastMithrilCenter = null;
 			this.selfBreaks.clear();
-			this.lastConfirmedBreakPos = null;
-			this.lastConfirmedBreakNanos = 0L;
-			this.lastAimedPos = null;
-			this.lastAimedType = null;
+			this.recentAimed.clear();
+			this.recentOwnBreaks.clear();
+			this.pendingSpread.clear();
 			this.lastHeldStack = null;
 			this.armorScanned = false;
 			for (int i = 0; i < this.lastArmorStacks.length; i++) {
@@ -799,71 +837,109 @@ public final class RaccoonModClient implements ClientModInitializer {
 		this.selfBreaks.add(new SelfBreak(pos.immutable(), state.getBlock(), type));
 	}
 
-	/** True when this disappearing block is one of our own Mining Spread breaks (same update as our break). */
-	private boolean isOwnSpreadBreak(BlockPos pos, BlockState state, long now) {
-		if (this.lastConfirmedBreakPos == null || state == null || !state.isAir()
-				|| now - this.lastConfirmedBreakNanos > SPREAD_AFTER_CONFIRM_NANOS) {
-			return false;
+	/**
+	 * True when the block state means the block was mined. Hypixel replaces mined blocks with
+	 * bedrock (a ghost block) instead of air; air is kept for other servers.
+	 */
+	private static boolean isMinedState(BlockState state) {
+		return state != null && (state.isAir() || state.getBlock() == Blocks.BEDROCK);
+	}
+
+	/** Records one of our own server-side breaks for the Mining Spread attribution. */
+	private void addOwnBreak(BlockPos pos, long now) {
+		if (this.recentOwnBreaks.size() >= MAX_RECENT_OWN_BREAKS) {
+			this.recentOwnBreaks.remove(0);
 		}
-		BlockPos center = this.lastConfirmedBreakPos;
-		return Math.abs(pos.getX() - center.getX()) <= MITHRIL_SCAN_RADIUS
-				&& Math.abs(pos.getY() - center.getY()) <= MITHRIL_SCAN_RADIUS
-				&& Math.abs(pos.getZ() - center.getZ()) <= MITHRIL_SCAN_RADIUS;
+		this.recentOwnBreaks.add(new OwnBreak(pos.immutable(), now));
+	}
+
+	/**
+	 * True when this block state is a break result for the given powder type: mined (air or
+	 * bedrock ghost block), or a Mithril block that turned into Titanium Ore (polished diorite)
+	 * with the HOTM perk. A block that was already Titanium Ore only counts once mined.
+	 */
+	private static boolean isBreakResult(BlockState state, MithrilBlock type) {
+		if (isMinedState(state)) {
+			return true;
+		}
+		return type != null && type != MithrilBlock.TITANIUM && state != null
+				&& state.getBlock() == Blocks.POLISHED_DIORITE;
+	}
+
+	/** True when both blocks are within the Mining Spread scan cube. */
+	private static boolean withinScanRadius(BlockPos a, BlockPos b) {
+		return Math.abs(a.getX() - b.getX()) <= MITHRIL_SCAN_RADIUS
+				&& Math.abs(a.getY() - b.getY()) <= MITHRIL_SCAN_RADIUS
+				&& Math.abs(a.getZ() - b.getZ()) <= MITHRIL_SCAN_RADIUS;
 	}
 
 	/**
 	 * Detects mined Mithril blocks and Titanium Ore, including the extra blocks broken by our own
 	 * Mining Spread. Only blocks the local player mines pop a splash: other players' breaks are
 	 * ignored. Hypixel's custom mining removes the mined block server-side without the client
-	 * breaking it, so a block counts as the local player's break when the block aimed at while
-	 * attack was held becomes air. Blocks that become air in the next moments are Mining Spread
-	 * breaks. While the player holds attack on a Mithril or Titanium block, every Mithril and
-	 * Titanium block around it (a cube of radius {@link #MITHRIL_SCAN_RADIUS}) is watched for
-	 * those spread breaks.
+	 * breaking it, and replaces it with bedrock (a ghost block). Every block aimed at while attack
+	 * was held is remembered for a short time, so its break counts as our own even when the aim
+	 * moved to another block in the meantime. A Mithril block that turns into Titanium Ore
+	 * (polished diorite) with the HOTM perk also counts as broken. Watched blocks around it that
+	 * become mined shortly before or after our own break count as Mining Spread. While the player holds attack on a
+	 * Mithril or Titanium block, every Mithril and Titanium block around it (a cube of radius
+	 * {@link #MITHRIL_SCAN_RADIUS}) is watched for those spread breaks.
 	 */
 	private void trackMithrilMining(Minecraft client) {
 		long now = System.nanoTime();
-		if (this.lastConfirmedBreakPos != null && now - this.lastConfirmedBreakNanos > SPREAD_AFTER_CONFIRM_NANOS) {
-			this.lastConfirmedBreakPos = null;
+		Iterator<Map.Entry<BlockPos, AimedBlock>> aimedPrune = this.recentAimed.entrySet().iterator();
+		while (aimedPrune.hasNext()) {
+			if (now - aimedPrune.next().getValue().aimedNanos > AIM_MEMORY_NANOS) {
+				aimedPrune.remove();
+			}
+		}
+		this.recentOwnBreaks.removeIf(own -> now - own.breakNanos > SPREAD_WINDOW_NANOS);
+		Iterator<Map.Entry<BlockPos, PendingSpread>> pendingPrune = this.pendingSpread.entrySet().iterator();
+		while (pendingPrune.hasNext()) {
+			if (now - pendingPrune.next().getValue().changedNanos > SPREAD_WINDOW_NANOS) {
+				pendingPrune.remove();
+			}
 		}
 		if (this.config == null || !this.config.powderMiningSplash
 				|| !GemstoneAreas.isDwarvenMines(this.gemstoneManager.area())) {
 			this.mithrilWatches.clear();
 			this.lastMithrilCenter = null;
 			this.selfBreaks.clear();
-			this.lastConfirmedBreakPos = null;
-			this.lastAimedPos = null;
-			this.lastAimedType = null;
+			this.recentAimed.clear();
+			this.recentOwnBreaks.clear();
+			this.pendingSpread.clear();
 			return;
 		}
 		if (!this.selfBreaks.isEmpty()) {
 			for (SelfBreak own : this.selfBreaks) {
 				this.mithrilWatches.remove(own.pos);
+				this.pendingSpread.remove(own.pos);
+				this.recentAimed.remove(own.pos);
 				if (client.level.getBlockState(own.pos).getBlock() != own.block) {
 					this.powderManager.onBlockBroken(own.type, own.pos);
-					this.lastConfirmedBreakPos = own.pos.immutable();
-					this.lastConfirmedBreakNanos = now;
-					if (own.pos.equals(this.lastAimedPos)) {
-						this.lastAimedPos = null;
-						this.lastAimedType = null;
-					}
+					this.addOwnBreak(own.pos, now);
 				}
 			}
 			this.selfBreaks.clear();
 		}
-		// Hypixel removes the mined block server-side: the block aimed at with attack held vanishes.
-		if (this.lastAimedPos != null && now - this.lastAimedNanos <= AIM_MEMORY_NANOS
-				&& client.level.getBlockState(this.lastAimedPos).isAir()) {
-			BlockPos mined = this.lastAimedPos;
-			MithrilBlock minedType = this.lastAimedType;
-			this.lastAimedPos = null;
-			this.lastAimedType = null;
-			this.mithrilWatches.remove(mined);
-			if (minedType != null) {
-				this.powderManager.onBlockBroken(minedType, mined);
+		// Hypixel replaces the mined block with bedrock (a ghost block): a block aimed at with
+		// attack held recently that no longer holds its block is the local player's own break.
+		// Several blocks can be checked at once because the aim may move before the break arrives.
+		Iterator<Map.Entry<BlockPos, AimedBlock>> aimedIt = this.recentAimed.entrySet().iterator();
+		while (aimedIt.hasNext()) {
+			Map.Entry<BlockPos, AimedBlock> entry = aimedIt.next();
+			BlockPos pos = entry.getKey();
+			AimedBlock aimed = entry.getValue();
+			if (!isBreakResult(client.level.getBlockState(pos), aimed.type)) {
+				continue;
 			}
-			this.lastConfirmedBreakPos = mined.immutable();
-			this.lastConfirmedBreakNanos = now;
+			aimedIt.remove();
+			this.mithrilWatches.remove(pos);
+			this.pendingSpread.remove(pos);
+			if (aimed.type != null) {
+				this.powderManager.onBlockBroken(aimed.type, pos);
+			}
+			this.addOwnBreak(pos, now);
 		}
 		Iterator<Map.Entry<BlockPos, MithrilWatch>> it = this.mithrilWatches.entrySet().iterator();
 		while (it.hasNext()) {
@@ -873,26 +949,58 @@ public final class RaccoonModClient implements ClientModInitializer {
 			BlockState current = client.level.getBlockState(pos);
 			if (current.getBlock() != watch.block) {
 				it.remove();
-				if (this.isOwnSpreadBreak(pos, current, now)) {
-					this.powderManager.onBlockBroken(watch.type, pos);
+				// Mined blocks, and Mithril blocks turned into Titanium Ore, wait for a matching
+				// own break, possibly seen on an earlier tick.
+				if (isBreakResult(current, watch.type) && !this.pendingSpread.containsKey(pos)
+						&& !this.recentAimed.containsKey(pos)) {
+					if (this.pendingSpread.size() >= MAX_PENDING_SPREAD) {
+						Iterator<BlockPos> oldest = this.pendingSpread.keySet().iterator();
+						oldest.next();
+						oldest.remove();
+					}
+					this.pendingSpread.put(pos.immutable(), new PendingSpread(watch.type, now));
 				}
 			} else if (now - watch.seenNanos > MITHRIL_WATCH_NANOS) {
 				it.remove();
 			}
 		}
-		// Remember the block aimed at with attack held, checked on the next tick.
+		// Remember every block aimed at with attack held, checked on this and the next ticks.
 		if (client.options.keyAttack.isDown() && client.hitResult instanceof BlockHitResult aimHit
 				&& aimHit.getType() == HitResult.Type.BLOCK
-				&& !client.level.getBlockState(aimHit.getBlockPos()).isAir()) {
+				&& !isMinedState(client.level.getBlockState(aimHit.getBlockPos()))) {
 			BlockPos aimPos = aimHit.getBlockPos();
-			if (this.lastAimedPos == null || !this.lastAimedPos.equals(aimPos)) {
-				this.lastAimedPos = aimPos.immutable();
+			MithrilBlock aimType = PowderMiningManager.powderBlock(client.level.getBlockState(aimPos));
+			AimedBlock existing = this.recentAimed.remove(aimPos);
+			if (existing == null && this.recentAimed.size() >= MAX_RECENT_AIMED) {
+				Iterator<BlockPos> oldest = this.recentAimed.keySet().iterator();
+				oldest.next();
+				oldest.remove();
 			}
-			this.lastAimedType = PowderMiningManager.powderBlock(client.level.getBlockState(aimPos));
-			this.lastAimedNanos = now;
-		} else if (this.lastAimedPos != null && now - this.lastAimedNanos > AIM_MEMORY_NANOS) {
-			this.lastAimedPos = null;
-			this.lastAimedType = null;
+			if (existing == null) {
+				existing = new AimedBlock(aimType, now);
+			} else {
+				existing.type = aimType;
+				existing.aimedNanos = now;
+			}
+			this.recentAimed.put(aimPos.immutable(), existing);
+		}
+		// Resolve waited mined blocks: a nearby own break shortly before or after makes them our
+		// own Mining Spread breaks.
+		if (!this.pendingSpread.isEmpty() && !this.recentOwnBreaks.isEmpty()) {
+			Iterator<Map.Entry<BlockPos, PendingSpread>> pendingIt = this.pendingSpread.entrySet().iterator();
+			while (pendingIt.hasNext()) {
+				Map.Entry<BlockPos, PendingSpread> entry = pendingIt.next();
+				BlockPos pos = entry.getKey();
+				PendingSpread pending = entry.getValue();
+				for (OwnBreak own : this.recentOwnBreaks) {
+					if (Math.abs(pending.changedNanos - own.breakNanos) <= SPREAD_WINDOW_NANOS
+							&& withinScanRadius(pos, own.pos)) {
+						pendingIt.remove();
+						this.powderManager.onBlockBroken(pending.type, pos);
+						break;
+					}
+				}
+			}
 		}
 		if (!client.options.keyAttack.isDown() || !(client.hitResult instanceof BlockHitResult hit)
 				|| hit.getType() != HitResult.Type.BLOCK) {

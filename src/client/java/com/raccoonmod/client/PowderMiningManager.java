@@ -31,7 +31,7 @@ import java.util.function.Supplier;
 public final class PowderMiningManager {
 	/** How long a Mithril Powder splash text stays visible. */
 	public static final float SPLASH_DURATION_SECONDS = 1.25F;
-	private static final int MAX_SPLASHES = 16;
+	private static final int MAX_SPLASHES = 64;
 
 	private final Supplier<RaccoonConfig> config;
 	private final Supplier<PowderBoostState> autoBoosts;
