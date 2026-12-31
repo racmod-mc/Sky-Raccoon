@@ -21,11 +21,12 @@ import java.util.Random;
 import java.util.function.Supplier;
 
 /**
- * Owns the Mithril Powder splash texts. Every mined Mithril block (Cyan Hardened Clay, Gray
- * Wool, Prismarine, Prismarine Bricks, Dark Prismarine, Light Blue Wool), including the blocks
- * broken by Mining Spread, pops a splash showing the Mithril Powder gained from it with the
- * current bonuses. Titanium Ore (Polished Diorite) pops a splash of +10 Mithril Powder per worn
- * Dimensional armor piece (up to +40 with 4 pieces).
+ * Owns the Mithril Powder splash texts. Every Mithril block the player mines (Cyan Hardened
+ * Clay, Gray Wool, Prismarine, Prismarine Bricks, Dark Prismarine, Light Blue Wool), including
+ * the blocks broken by the player's own Mining Spread, pops a splash showing the Mithril Powder
+ * gained from it with the current bonuses. Blocks broken by other players do not pop a splash.
+ * Titanium Ore (Polished Diorite) pops a splash of +10 Mithril Powder per worn Dimensional armor
+ * piece (up to +40 with 4 pieces).
  */
 public final class PowderMiningManager {
 	/** How long a Mithril Powder splash text stays visible. */
@@ -94,7 +95,7 @@ public final class PowderMiningManager {
 		return this.heldDrill;
 	}
 
-	/** Called when a Mithril block disappeared while the player was mining: starts its splash. */
+	/** Called when the local player mined a Mithril block or Titanium Ore: starts its splash. */
 	public void onBlockBroken(MithrilBlock block, BlockPos pos) {
 		RaccoonConfig settings = this.config.get();
 		if (settings == null || !settings.powderMiningSplash || block == null || pos == null) {

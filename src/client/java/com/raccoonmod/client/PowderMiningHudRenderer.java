@@ -2,6 +2,7 @@ package com.raccoonmod.client;
 
 import com.raccoonmod.config.RaccoonConfig;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement;
+import net.minecraft.client.Camera;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -10,6 +11,7 @@ import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.util.ARGB;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix3x2fStack;
+import org.joml.Vector3fc;
 
 /**
  * Draws the Mithril Powder splash text ("+X ᠅", the powder icon being U+1805) that pops out of each
@@ -68,7 +70,16 @@ public final class PowderMiningHudRenderer implements HudElement {
 		if (splash.anchor() == null || renderer == null) {
 			return;
 		}
-		Vec3 ndc = renderer.projectPointToScreen(splash.anchor().add(0.0, 1.0 * hop, 0.0));
+		Vec3 point = splash.anchor().add(0.0, 1.0 * hop, 0.0);
+		// The 26.3 projection is reverse-Z: a block behind the camera gives a z between -1 and 0
+		// instead of being out of range, so check that the point is in front of the camera first.
+		Camera camera = renderer.mainCamera();
+		Vec3 relative = point.subtract(camera.position());
+		Vector3fc forward = camera.forwardVector();
+		if (relative.x * forward.x() + relative.y * forward.y() + relative.z * forward.z() <= 0.0) {
+			return;
+		}
+		Vec3 ndc = renderer.projectPointToScreen(point);
 		if (ndc == null || ndc.z > 1.0 || ndc.z < -1.0) {
 			return;
 		}

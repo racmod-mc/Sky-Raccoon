@@ -90,6 +90,10 @@ public final class RaccoonModClient implements ClientModInitializer {
 	private static final int MITHRIL_SCAN_RADIUS = 5;
 	/** Minimum delay between two scans of the same Mithril cube (refreshes the watched blocks). */
 	private static final long MITHRIL_RESCAN_NANOS = 1_000_000_000L;
+	/** How long a local block break waits for its server block update confirmation (nanoseconds). */
+	private static final long SELF_BREAK_CONFIRM_NANOS = 2_000_000_000L;
+	/** How long after a server confirmation a nearby disappearing block counts as our Mining Spread (nanoseconds). */
+	private static final long SPREAD_AFTER_CONFIRM_NANOS = 150_000_000L;
 
 	private Path configPath;
 	private RaccoonConfig config;
@@ -148,6 +152,13 @@ public final class RaccoonModClient implements ClientModInitializer {
 	/** Center of the last scanned Mithril cube and when it was scanned. */
 	private BlockPos lastMithrilCenter;
 	private long lastMithrilScanNanos;
+	/** Powder blocks the local player broke directly this tick, waiting for the end-of-tick splash. */
+	private final List<SelfBreak> selfBreaks = new ArrayList<>();
+	/** Local breaks waiting for the server update that confirms them, to spot Mining Spread breaks. */
+	private final List<SelfBreak> pendingBreaks = new ArrayList<>();
+	/** Position and time of the last local break confirmed by the server. */
+	private BlockPos lastConfirmedBreakPos;
+	private long lastConfirmedBreakNanos;
 	/** Last held item whose drill bonuses were read, to skip re-parsing the same item every tick. */
 	private ItemStack lastHeldStack;
 	/** Armor slots checked for the Dimensional reforge (boots, leggings, chestplate, helmet). */
@@ -166,6 +177,21 @@ public final class RaccoonModClient implements ClientModInitializer {
 		private GemstoneWatch(Block block, long seenNanos) {
 			this.block = block;
 			this.seenNanos = seenNanos;
+		}
+	}
+
+	/** A block the local player broke: position, block, Mithril type (or null) and when. */
+	private static final class SelfBreak {
+		private final BlockPos pos;
+		private final Block block;
+		private final MithrilBlock type;
+		private final long nanos;
+
+		private SelfBreak(BlockPos pos, Block block, MithrilBlock type, long nanos) {
+			this.pos = pos;
+			this.block = block;
+			this.type = type;
+			this.nanos = nanos;
 		}
 	}
 
@@ -248,6 +274,10 @@ public final class RaccoonModClient implements ClientModInitializer {
 			this.gemstoneManager.clear();
 			this.mithrilWatches.clear();
 			this.lastMithrilCenter = null;
+			this.selfBreaks.clear();
+			this.pendingBreaks.clear();
+			this.lastConfirmedBreakPos = null;
+			this.lastConfirmedBreakNanos = 0L;
 			this.lastHeldStack = null;
 			this.armorScanned = false;
 			for (int i = 0; i < this.lastArmorStacks.length; i++) {
@@ -743,27 +773,140 @@ public final class RaccoonModClient implements ClientModInitializer {
 	}
 
 	/**
-	 * Detects mined Mithril blocks and Titanium Ore, including the extra blocks broken by Mining
-	 * Spread. While the player holds attack on a Mithril or Titanium block, every Mithril and
+	 * Called by the game mode mixin when the local player finishes breaking a block. Records the
+	 * block for the end-of-tick splash, and remembers it until the server confirms the break.
+	 */
+	public static void onLocalBlockBreak(BlockPos pos, BlockState state) {
+		RaccoonModClient client = instance;
+		if (client == null || pos == null || state == null) {
+			return;
+		}
+		client.recordLocalBreak(pos, state);
+	}
+
+	/** Called by the packet mixin for every block change sent by the server. */
+	public static void onServerBlockUpdate(BlockPos pos, BlockState state) {
+		RaccoonModClient client = instance;
+		if (client != null && pos != null) {
+			client.confirmLocalBreak(pos, state);
+		}
+	}
+
+	/** Records a block the local player broke; only the local player's breaks pop powder splashes. */
+	private void recordLocalBreak(BlockPos pos, BlockState state) {
+		if (this.config == null || !this.config.powderMiningSplash) {
+			return;
+		}
+		long now = System.nanoTime();
+		this.prunePendingBreaks(now);
+		boolean pending = false;
+		for (SelfBreak entry : this.pendingBreaks) {
+			if (entry.pos.equals(pos)) {
+				pending = true;
+				break;
+			}
+		}
+		if (!pending) {
+			if (this.pendingBreaks.size() >= 16) {
+				this.pendingBreaks.remove(0);
+			}
+			this.pendingBreaks.add(new SelfBreak(pos.immutable(), null, null, now));
+		}
+		MithrilBlock type = PowderMiningManager.powderBlock(state);
+		if (type == null) {
+			return;
+		}
+		for (SelfBreak entry : this.selfBreaks) {
+			if (entry.pos.equals(pos)) {
+				return;
+			}
+		}
+		this.selfBreaks.add(new SelfBreak(pos.immutable(), state.getBlock(), type, now));
+	}
+
+	/** Marks the local break confirmed when the server sends the matching air block update. */
+	private void confirmLocalBreak(BlockPos pos, BlockState state) {
+		if (this.pendingBreaks.isEmpty()) {
+			return;
+		}
+		long now = System.nanoTime();
+		this.prunePendingBreaks(now);
+		for (int i = 0; i < this.pendingBreaks.size(); i++) {
+			if (this.pendingBreaks.get(i).pos.equals(pos)) {
+				this.pendingBreaks.remove(i);
+				if (state != null && state.isAir()) {
+					this.lastConfirmedBreakPos = pos.immutable();
+					this.lastConfirmedBreakNanos = now;
+				}
+				return;
+			}
+		}
+	}
+
+	/** Drops local breaks whose server confirmation did not arrive in time. */
+	private void prunePendingBreaks(long now) {
+		for (int i = this.pendingBreaks.size() - 1; i >= 0; i--) {
+			if (now - this.pendingBreaks.get(i).nanos > SELF_BREAK_CONFIRM_NANOS) {
+				this.pendingBreaks.remove(i);
+			}
+		}
+		if (this.lastConfirmedBreakPos != null && now - this.lastConfirmedBreakNanos > SPREAD_AFTER_CONFIRM_NANOS) {
+			this.lastConfirmedBreakPos = null;
+		}
+	}
+
+	/** True when this disappearing block is one of our own Mining Spread breaks (same update as our break). */
+	private boolean isOwnSpreadBreak(BlockPos pos, BlockState state, long now) {
+		if (this.lastConfirmedBreakPos == null || state == null || !state.isAir()
+				|| now - this.lastConfirmedBreakNanos > SPREAD_AFTER_CONFIRM_NANOS) {
+			return false;
+		}
+		BlockPos center = this.lastConfirmedBreakPos;
+		return Math.abs(pos.getX() - center.getX()) <= MITHRIL_SCAN_RADIUS
+				&& Math.abs(pos.getY() - center.getY()) <= MITHRIL_SCAN_RADIUS
+				&& Math.abs(pos.getZ() - center.getZ()) <= MITHRIL_SCAN_RADIUS;
+	}
+
+	/**
+	 * Detects mined Mithril blocks and Titanium Ore, including the extra blocks broken by our own
+	 * Mining Spread. Only blocks the local player broke pop a splash: other players' breaks are
+	 * ignored. While the player holds attack on a Mithril or Titanium block, every Mithril and
 	 * Titanium block around it (a cube of radius {@link #MITHRIL_SCAN_RADIUS}) is watched; when one
-	 * disappears, it counts as mined and pops its own Mithril Powder splash.
+	 * disappears, it counts as mined only if the local player broke it directly or if it vanished
+	 * with the server confirmation of one of the local player's breaks (Mining Spread).
 	 */
 	private void trackMithrilMining(Minecraft client) {
+		long now = System.nanoTime();
+		this.prunePendingBreaks(now);
 		if (this.config == null || !this.config.powderMiningSplash
 				|| !GemstoneAreas.isDwarvenMines(this.gemstoneManager.area())) {
 			this.mithrilWatches.clear();
 			this.lastMithrilCenter = null;
+			this.selfBreaks.clear();
+			this.pendingBreaks.clear();
+			this.lastConfirmedBreakPos = null;
 			return;
 		}
-		long now = System.nanoTime();
+		if (!this.selfBreaks.isEmpty()) {
+			for (SelfBreak own : this.selfBreaks) {
+				this.mithrilWatches.remove(own.pos);
+				if (client.level.getBlockState(own.pos).getBlock() != own.block) {
+					this.powderManager.onBlockBroken(own.type, own.pos);
+				}
+			}
+			this.selfBreaks.clear();
+		}
 		Iterator<Map.Entry<BlockPos, MithrilWatch>> it = this.mithrilWatches.entrySet().iterator();
 		while (it.hasNext()) {
 			Map.Entry<BlockPos, MithrilWatch> entry = it.next();
 			BlockPos pos = entry.getKey();
 			MithrilWatch watch = entry.getValue();
-			if (client.level.getBlockState(pos).getBlock() != watch.block) {
+			BlockState current = client.level.getBlockState(pos);
+			if (current.getBlock() != watch.block) {
 				it.remove();
-				this.powderManager.onBlockBroken(watch.type, pos);
+				if (this.isOwnSpreadBreak(pos, current, now)) {
+					this.powderManager.onBlockBroken(watch.type, pos);
+				}
 			} else if (now - watch.seenNanos > MITHRIL_WATCH_NANOS) {
 				it.remove();
 			}

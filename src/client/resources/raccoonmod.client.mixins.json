@@ -4,6 +4,8 @@
 	"compatibilityLevel": "JAVA_25",
 	"client": [
 		"DivanCoatingParticleMixin",
+		"GameModeBreakMixin",
+		"ServerBlockUpdateMixin",
 		"ChatPrefixRenderMixin",
 		"ChatHoverAccessMixin",
 		"EmojiChatMixin",
